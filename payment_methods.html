@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>點數錢包與付款方式 · InMotion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f6f7fb; --ink:#0f172a; --muted:#64748b; --card:#ffffff;
+      --accent:#22c55e; --accent-2:#16a34a; --danger:#ef4444;
+      --radius:14px; --shadow:0 12px 28px rgba(0,0,0,.10);
+    }
+    *{ box-sizing:border-box }
+    html,body{ height:100% }
+    body{ margin:0; background:var(--bg); color:#334155; font-family:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial }
+
+    /* Top bar */
+    .topbar{
+      background:linear-gradient(90deg,#111827,#0b1220); color:#fff;
+      padding:14px 18px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5;
+      box-shadow:var(--shadow);
+    }
+    .topbar-inner{ width:100%; max-width:1120px; margin:0 auto; display:flex; align-items:center; justify-content:space-between }
+    .brand-wrap{ display:flex; align-items:center; gap:10px }
+    .badge{ width:32px; height:32px; border-radius:10px; display:grid; place-items:center;
+      background:radial-gradient(80% 80% at 30% 20%, #34d399, #065f46); color:#07231c; font-weight:900; text-transform:lowercase }
+    .brand{ font-weight:900; letter-spacing:.3px }
+    .top-actions{ display:flex; gap:10px; align-items:center }
+    .btn{ display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      padding:12px 16px; border:0; border-radius:999px; font-weight:800; letter-spacing:.3px;
+      background:var(--accent); color:#062a1a; cursor:pointer; box-shadow:var(--shadow) }
+    .btn:hover{ background:var(--accent-2) }
+    .btn[disabled]{ opacity:.6; cursor:not-allowed }
+    .btn.ghost{ background:#eef2ff; color:#1f2937 } .btn.ghost:hover{ background:#e0e7ff }
+    .btn.danger{ background:var(--danger); color:#fff }
+    .btn.small{ padding:8px 10px; font-size:12px }
+
+    /* Layout */
+    .wrap{ max-width:1120px; margin:22px auto; padding:0 20px }
+    .grid{ display:grid; grid-template-columns: 1fr 1.15fr; gap:18px }
+    @media (max-width: 980px){ .grid{ grid-template-columns:1fr; } }
+
+    /* Panel */
+    .panel{ background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow);
+      padding:18px; border:1px solid #e5e7eb }
+    .panel h2{ margin:0 0 12px; color:var(--ink); font-size:20px; font-weight:900 }
+    .muted{ color:var(--muted) }
+
+    /* Wallet summary */
+    .wallet-head{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      background:linear-gradient(135deg,#ecfdf5,#e0f2fe);
+      border:1px solid #bae6fd; border-radius:14px; padding:14px;
+    }
+    .bal{ font-weight:900; color:#0f172a; font-size:30px; letter-spacing:.5px }
+    .rate{ font-size:12px; color:#64748b }
+    .row{ display:flex; gap:10px; flex-wrap:wrap }
+
+    /* Auto top-up */
+    .auto{
+      background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px;
+      display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center;
+    }
+    .auto .fields{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px }
+    .switch{
+      position:relative; width:48px; height:28px; background:#e5e7eb; border-radius:999px; cursor:pointer; border:1px solid #cbd5e1;
+    }
+    .switch .dot{ position:absolute; top:2px; left:2px; width:22px; height:22px; background:#fff; border-radius:50%;
+      box-shadow:0 1px 2px rgba(0,0,0,.12); transition:left .15s }
+    .switch.on{ background:#d1fae5; border-color:#86efac }
+    .switch.on .dot{ left:24px; background:#22c55e }
+    label{ display:block; font-weight:700; color:#0f172a; font-size:13px; margin:4px 0 }
+    input, select{
+      width:100%; padding:10px 12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; font-size:14px;
+      outline:none; transition:border-color .15s ease, box-shadow .15s ease;
+    }
+    input:focus, select:focus{ border-color:#94d9b0; box-shadow:0 0 0 3px rgba(34,197,94,.18) }
+
+    /* Ledger */
+    .ledger{ margin-top:12px; }
+    .ledger .item{
+      display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center;
+      padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; margin-bottom:10px
+    }
+    .ico{ width:38px;height:38px; border-radius:10px; display:grid; place-items:center; font-size:18px; background:#0b1220; color:#e5fbe9 }
+    .i-topup{ background:#065f46 } .i-spend{ background:#0b1220 } .i-refund{ background:#0f766e }
+    .lg-title{ font-weight:900; color:#0f172a }
+    .lg-sub{ font-size:12px; color:#64748b }
+    .pts{ font-weight:900 }
+    .pos{ color:#065f46 } .neg{ color:#991b1b }
+
+    /* Payment form/list (from your page, wording adjusted) */
+    .hint{ font-weight:600; color:#94a3b8; font-size:12px }
+    .error{ color:#b91c1c; font-size:12px; margin-top:6px; display:none }
+    .row2{ display:flex; gap:10px } .row2 > *{ flex:1 }
+    .preview{
+      margin-top:12px; border-radius:16px; padding:16px; color:#fff;
+      background: linear-gradient(135deg,#16a34a,#059669);
+      box-shadow:var(--shadow); min-height:112px; display:flex; align-items:end; justify-content:space-between;
+    }
+    .pv-title{ font-weight:900; letter-spacing:.4px }
+    .pv-num{ font: 700 18px/1.2 ui-sans-serif,system-ui; letter-spacing:1px }
+    .pv-muted{ opacity:.9; font-size:12px }
+
+    .sum{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px }
+    .chip{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:8px 10px; font-size:13px;
+      box-shadow:0 2px 6px rgba(0,0,0,.04) }
+
+    .method{ background:#fff; border-radius:12px; border:1px solid #e5e7eb; padding:14px; margin-bottom:12px;
+      display:flex; justify-content:space-between; align-items:center; gap:10px; box-shadow:0 1px 4px rgba(0,0,0,.06) }
+    .method:hover{ background:#f8fafc }
+    .left{ display:flex; align-items:center; gap:12px }
+    .logo{ width:42px; height:28px; border-radius:6px; display:grid; place-items:center; color:#fff; font-weight:900; font-size:12px }
+    .visa{ background:#1a237e } .mc{ background:#d32f2f } .jcb{ background:#0f766e } .amex{ background:#2563eb } .wallet{ background:#111827 }
+    .meta{ font-size:12px; color:#64748b }
+    .badge-default{ background:#f0fdf4; color:#065f46; border:1px solid #bbf7d0; padding:4px 8px; border-radius:999px; font-weight:800; font-size:12px; margin-left:6px }
+    .actions{ display:flex; gap:8px; align-items:center }
+    .as-default{ border:1px solid #e5e7eb; background:#fff; color:#0f172a; border-radius:999px; padding:8px 12px; cursor:pointer; font-weight:800 }
+    .as-default:hover{ background:#eef2ff }
+
+    /* Modal (top-up) */
+    .modal{ position:fixed; inset:0; background:rgba(2,6,23,.5); display:none; align-items:center; justify-content:center; z-index:60 }
+    .modal.open{ display:flex }
+    .dialog{ width:100%; max-width:460px; background:#fff; border-radius:16px; box-shadow:var(--shadow); padding:18px; border:1px solid #e5e7eb }
+    .dialog h3{ margin:0 0 8px; font-weight:900; color:#0f172a }
+    .dlg-actions{ display:flex; justify-content:flex-end; gap:8px }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="badge">in</div><div class="brand">InMotion</div>
+      </div>
+      <div class="top-actions">
+        <a class="btn ghost" href="/dashboard" aria-label="返回主頁">返回主頁 →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid">
+
+      <!-- LEFT: Wallet -->
+      <section class="panel" aria-labelledby="wTitle">
+        <h2 id="wTitle">💰 點數錢包</h2>
+
+        <!-- Balance -->
+        <div class="wallet-head">
+          <div>
+            <div class="muted">目前點數餘額</div>
+            <div class="bal" id="wal_balance">— P</div>
+            <div class="rate" id="wal_rate">匯率：1 點 ≈ NT$ —（後端設定）</div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnTopup">➕ 儲值點數</button>
+            <button class="btn ghost" id="btnLedger">明細</button>
+          </div>
+        </div>
+
+        <!-- Auto top-up -->
+        <div class="auto" style="margin-top:12px">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="muted">自動加值</div>
+              <div class="switch" id="autoSwitch" role="switch" aria-checked="false" tabindex="0">
+                <div class="dot"></div>
+              </div>
+            </div>
+            <div class="muted" style="margin-top:6px">當餘額低於門檻時，自動以預設卡加值指定點數。</div>
+          </div>
+          <div class="fields">
+            <div>
+              <label for="auto_threshold">低於門檻（點）</label>
+              <input id="auto_threshold" type="number" min="0" placeholder="例如 200">
+            </div>
+            <div>
+              <label for="auto_amount">每次加值（點）</label>
+              <input id="auto_amount" type="number" min="0" placeholder="例如 500">
+            </div>
+            <div>
+              <label for="auto_method">使用付款方式</label>
+              <select id="auto_method">
+                <!-- 之後用 script 注入你的付款方式清單 -->
+                <option value="">（預設付款方式）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ledger list -->
+        <div class="ledger" id="ledger">
+          <h3 style="margin:14px 0 8px; font-size:16px; color:#0f172a; font-weight:900">交易明細</h3>
+
+          <!-- 範例項（之後用 script 生成） -->
+          <div class="item">
+            <div class="ico i-topup">＋</div>
+            <div>
+              <div class="lg-title">儲值點數（信用卡 *1234）</div>
+              <div class="lg-sub">2025-03-01 12:40 · NT$1,000 @ 1點=NT$10</div>
+            </div>
+            <div class="pts pos">+100 P</div>
+          </div>
+
+          <div class="item">
+            <div class="ico i-spend">🚕</div>
+            <div>
+              <div class="lg-title">行程扣點（Trip #1024）</div>
+              <div class="lg-sub">2025-03-01 13:05 · 距離 7.2 km</div>
+            </div>
+            <div class="pts neg">-85 P</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Payment methods (original, wording tweaked) -->
+      <section class="panel" aria-labelledby="pTitle">
+        <h2 id="pTitle">💳 付款方式</h2>
+
+        <form id="paymentForm" novalidate autocomplete="off">
+          <label for="method_type">付款方式類型 <span class="muted" style="font-weight:600">選「外部錢包」可略過卡號到期</span></label>
+          <select id="method_type" name="method_type">
+            <option value="credit_card">信用卡</option>
+            <option value="wallet">外部錢包（支付帳號）</option>
+          </select>
+
+          <label for="provider_name">發卡機構 / 服務商</label>
+          <input id="provider_name" name="provider_name" type="text" list="providers" placeholder="例如：VISA、Mastercard、LINE Pay">
+          <datalist id="providers">
+            <option value="VISA"></option>
+            <option value="Mastercard"></option>
+            <option value="AMEX"></option>
+            <option value="JCB"></option>
+            <option value="Apple Pay"></option>
+            <option value="Google Pay"></option>
+            <option value="LINE Pay"></option>
+            <option value="PayPal"></option>
+          </datalist>
+          <div id="err_provider" class="error"></div>
+
+          <div class="row2">
+            <div>
+              <label for="account_number">帳號 / 卡號</label>
+              <input id="account_number" name="account_number" type="text" inputmode="numeric" placeholder="1234 5678 9012 3456" autocomplete="off">
+              <div id="err_account" class="error"></div>
+            </div>
+            <div id="expWrap">
+              <label for="expiration_date">到期（月/年）</label>
+              <input id="expiration_date" name="expiration_date" type="month">
+              <div id="err_exp" class="error"></div>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;margin-top:8px">
+            <input type="checkbox" name="is_default" id="is_default"> 設為預設付款方式（也作為自動加值來源）
+          </label>
+
+          <!-- 預覽條 -->
+          <div class="preview" id="preview" aria-label="卡片預覽">
+            <div>
+              <div class="pv-title" id="pvBrand">CARD</div>
+              <div class="pv-muted" id="pvType">信用卡</div>
+            </div>
+            <div class="pv-num" id="pvNumber">•••• •••• •••• ••••</div>
+          </div>
+
+          <div class="row" style="margin-top:12px">
+            <button class="btn" type="submit" id="submitBtn">➕ 新增付款方式</button>
+          </div>
+          <div id="formMsg" class="error" style="display:none;margin-top:8px;"></div>
+        </form>
+
+        <h3 style="margin:18px 0 8px; font-size:16px; color:#0f172a; font-weight:900">我的付款方式</h3>
+        <div class="sum" id="summary">
+          <span class="chip">總數：<b id="count">—</b></span>
+          <span class="chip">預設：<b id="countDefault">—</b></span>
+        </div>
+
+        <!-- Methods list（之後用 script 填） -->
+        <div id="methodList">
+          <div class="method">
+            <div class="left">
+              <div class="logo visa">VISA</div>
+              <div>
+                <div style="font-weight:900; color:#0f172a; display:flex; align-items:center; gap:6px">
+                  信用卡 · VISA <span class="badge-default">★ 預設</span>
+                </div>
+                <div class="meta">•••• 1234 · 到期 12/28</div>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="as-default" disabled><span>★</span>目前預設</button>
+              <button class="btn danger small" disabled>刪除</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Top-up dialog (only markup; 行為之後接) -->
+  <div id="topupModal" class="modal" aria-hidden="true" role="dialog" aria-label="儲值點數">
+    <div class="dialog">
+      <h3>儲值點數</h3>
+      <div class="muted" id="rateLine">目前匯率：1 點 ≈ NT$ —</div>
+      <div class="row" style="margin-top:10px">
+        <div style="flex:1">
+          <label for="tu_points">點數</label>
+          <input id="tu_points" type="number" min="0" placeholder="例如 500">
+        </div>
+        <div style="flex:1">
+          <label for="tu_method">付款方式</label>
+          <select id="tu_method">
+            <!-- 用 script 注入你的付款方式；預設帶入預設卡 -->
+          </select>
+        </div>
+      </div>
+      <div class="muted" style="margin-top:8px">估計金額：<b id="tu_estimate">NT$ —</b></div>
+      <div class="dlg-actions" style="margin-top:12px">
+        <button class="btn ghost small" id="tuCancel" type="button">取消</button>
+        <button class="btn small" id="tuConfirm" type="button">確認儲值</button>
+      </div>
+    </div>
+  </div>
+<script>
+document.addEventListener('DOMContentLoaded', ()=>{
+  const balEl = document.getElementById('wal_balance');
+  const rateEl = document.getElementById('wal_rate');
+  const ledgerEl = document.getElementById('ledger');
+
+  const btnTopup = document.getElementById('btnTopup');
+  const modal = document.getElementById('topupModal');
+  const tuPoints = document.getElementById('tu_points');
+  const tuMethod = document.getElementById('tu_method');
+  const tuEstimate = document.getElementById('tu_estimate');
+  const tuCancel = document.getElementById('tuCancel');
+  const tuConfirm = document.getElementById('tuConfirm');
+
+  let RATE = 1;
+
+  function closeModal(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); }
+  function openModal(){ tuPoints.value=''; tuEstimate.textContent='NT$ —'; modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); tuPoints.focus(); }
+
+  function renderLogs(logs){
+    // 清掉示範條目
+    ledgerEl.querySelectorAll('.item').forEach(n=>n.remove());
+    if(!logs || !logs.length){
+      ledgerEl.insertAdjacentHTML('beforeend', '<div class="muted" style="padding:10px 2px">目前沒有明細</div>');
+      return;
+    }
+    const html = logs.map(l=>`
+      <div class="item">
+        <div class="ico ${l.delta>=0?'i-topup':'i-spend'}">${l.delta>=0?'＋':'—'}</div>
+        <div>
+          <div class="lg-title">${l.title||l.reason||'交易'}</div>
+          <div class="lg-sub">${l.created_at||''}${l.ntd?` · NT$${l.ntd}`:''}</div>
+        </div>
+        <div class="pts ${l.delta>=0?'pos':'neg'}">${l.delta>0?'+':''}${l.delta} P</div>
+      </div>`).join('');
+    ledgerEl.insertAdjacentHTML('beforeend', html);
+  }
+
+  async function refresh(){
+    // 餘額 / 匯率
+    const w = await fetch('/api/wallet').then(r=>r.json()).catch(()=>null);
+    if(w?.success){
+      balEl.textContent = `${w.balance} P`;
+      RATE = w.rate || 1;
+      rateEl.textContent = `匯率：1 點 ≈ NT$ ${RATE}`;
+      renderLogs(w.logs||[]);
+    }
+    // 付款方式（帶到彈窗下拉）
+    const m = await fetch('/api/payment_methods').then(r=>r.json()).catch(()=>null);
+    tuMethod.innerHTML = '';
+    (m?.methods||[]).forEach(pm=>{
+      const last4 = (pm.account_number||'').slice(-4);
+      const label = pm.method_type==='credit_card'
+        ? `信用卡·${pm.provider_name||''} ••${last4}`
+        : (pm.provider_name||'外部錢包');
+      const opt=document.createElement('option');
+      opt.value=pm.payment_id; opt.textContent=label + (pm.is_default?'（預設）':'');
+      if(pm.is_default) opt.selected=true;
+      tuMethod.appendChild(opt);
+    });
+    if(!tuMethod.children.length){
+      const opt=document.createElement('option');
+      opt.value=''; opt.textContent='請先新增付款方式';
+      tuMethod.appendChild(opt);
+      tuConfirm.disabled = true;
+    }else{
+      tuConfirm.disabled = false;
+    }
+  }
+
+  // 綁事件
+  btnTopup.addEventListener('click', openModal);
+  tuCancel.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(); });
+  tuPoints.addEventListener('input', ()=>{
+    const pts = Number(tuPoints.value||0);
+    tuEstimate.textContent = (pts>0 && isFinite(pts)) ? `NT$ ${Math.round(pts*RATE)}` : 'NT$ —';
+  });
+  tuConfirm.addEventListener('click', async ()=>{
+    const points = Number(tuPoints.value||0);
+    if(!(points>0)) return alert('請輸入點數');
+    tuConfirm.disabled = true; tuConfirm.textContent='處理中…';
+    try{
+      const res = await fetch('/api/wallet/topup', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ points, payment_id: tuMethod.value || null })
+      }).then(r=>r.json());
+      if(res?.success){
+        closeModal();
+        await refresh();
+        alert(`已加值 ${points} 點`);
+      }else{
+        alert(res?.error||'儲值失敗');
+      }
+    }finally{
+      tuConfirm.disabled=false; tuConfirm.textContent='確認儲值';
+    }
+  });
+
+  refresh();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>車主後台 · InMotion</title>
+  <meta name="csrf-token" content="{{ csrf_token|default('') }}">
+
+  <!-- Leaflet + Cluster -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b1220; --bg-soft:#0d1426; --surface:#0f172a; --surface-2:#111a2f; --muted:#94a3b8; --ink:#e5e7eb;
+      --primary:#22c55e; --primary-2:#16a34a; --info:#60a5fa; --warn:#fbbf24; --danger:#ef4444;
+      --border:rgba(255,255,255,.09); --radius:14px; --shadow:0 16px 36px rgba(0,0,0,.35);
+      --glass:linear-gradient(180deg, rgba(17,24,39,.85), rgba(17,24,39,.72));
+      --sidebar:#0c162a; --sidebar-border:rgba(255,255,255,.06);
+    }
+    [data-theme="light"]{
+      --bg:#f6f7fb; --bg-soft:#eef1f8; --surface:#ffffff; --surface-2:#f9fafb; --ink:#0f172a; --muted:#64748b;
+      --primary:#16a34a; --primary-2:#15803d; --info:#2563eb; --warn:#d97706; --danger:#dc2626;
+      --border:rgba(15,23,42,.12); --glass:linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.72));
+      --sidebar:#ffffff; --sidebar-border:rgba(15,23,42,.08);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,Segoe UI,Arial}
+    a{color:#93c5fd;text-decoration:none}
+
+    /* ===== Topbar ===== */
+    header{position:sticky;top:0;z-index:40;background:var(--glass);border-bottom:1px solid var(--border);
+      backdrop-filter: blur(8px);padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.3px}
+    .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#052e1c;
+      background:radial-gradient(80% 85% at 30% 25%, #34d399, #065f46);}    
+    .h-actions{display:flex;gap:8px;align-items:center}
+    .btn{display:inline-flex;align-items:center;gap:8px;background:var(--primary);color:#052e1c;border:0;
+      padding:10px 14px;border-radius:999px;font-weight:800;cursor:pointer;box-shadow:var(--shadow);transition:.15s}
+    .btn:hover{transform:translateY(-1px);filter:brightness(.98)}
+    .btn.ghost{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--border);box-shadow:none}
+    .btn.ghost:hover{background:rgba(255,255,255,.12)}
+    .btn.danger{background:var(--danger);color:#fff}
+    .btn[disabled]{opacity:.6;cursor:not-allowed}
+    .icon-btn{padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);cursor:pointer}
+
+    /* ===== Shell (sidebar + main) ===== */
+    .shell{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 60px)}
+    @media (max-width: 960px){ .shell{grid-template-columns:1fr} .sidebar{position:sticky;top:60px;z-index:30} }
+
+    .sidebar{background:var(--sidebar);border-right:1px solid var(--sidebar-border);padding:14px 10px}
+    .nav{display:flex;flex-direction:column;gap:6px}
+    .nav .group-title{padding:8px 12px;color:var(--muted);font-size:12px;letter-spacing:.2px}
+    .nav-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;
+      background:transparent;color:var(--ink);padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:700}
+    .nav-btn:hover{background:rgba(255,255,255,.06);border-color:var(--sidebar-border)}
+    .nav-btn.active{background:linear-gradient(180deg, rgba(34,197,94,.22), rgba(34,197,94,.08));
+      border-color:rgba(34,197,94,.35);color:#b7ffca}
+    .nav-btn .ic{font-size:18px;width:22px;text-align:center}
+
+    .main{padding:18px}
+    .view{display:none;}
+    .view.active{display:block}
+
+    /* ===== Cards / Layout helpers ===== */
+    .page-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+    .card-subtle{background:var(--bg-soft)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .full{grid-column:1 / -1}
+    h2{margin:0 0 8px;font-size:18px;letter-spacing:.2px}
+    h3{margin:0 0 10px;font-size:16px;letter-spacing:.2px}
+
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+    .chip{padding:8px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--border);font-size:13px;color:#cbd5e1}
+    .chip input{margin-right:6px}
+    .input,.select{width:100%;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--border);color:var(--ink)}
+    .input::placeholder{color:#64748b}
+
+    table{width:100%;border-collapse:collapse}
+    thead th{position:relative;padding:12px 10px;border-bottom:1px solid var(--border);text-align:left;color:#cbd5e1;font-weight:700}
+    tbody td{padding:10px;border-bottom:1px solid rgba(255,255,255,.06)}
+    tbody tr:hover{background:rgba(255,255,255,.03)}
+    .th-sort{cursor:pointer}
+    .th-sort::after{content:'↕';font-size:12px;margin-left:6px;color:#64748b}
+
+    /* KPI */
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 4px}
+    .k{background:linear-gradient(135deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:12px;padding:12px;position:relative;overflow:hidden}
+    .k::after{content:'';position:absolute;right:-20px;top:-20px;width:80px;height:80px;border-radius:50%;background:radial-gradient(closest-side, rgba(34,197,94,.25), transparent)}
+    .k .t{color:#b6c4d6;font-size:12px} .k .v{font-size:22px;font-weight:900;margin-top:6px}
+
+    /* Misc */
+    .hint{color:var(--muted);font-size:12px}
+    .status-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;border:1px solid var(--border);font-size:12px}
+    .dot{width:8px;height:8px;border-radius:50%}
+    .battery{position:relative;height:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;overflow:hidden;min-width:88px}
+    .battery>i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ef4444,#f59e0b,#22c55e);transition:width .35s}
+    .stars{display:inline-flex;gap:2px;font-size:14px}
+
+    /* Map */
+    #map{height:480px;border-radius:14px;border:1px solid var(--border)}
+
+    /* Drawer & Toast */
+  /* 讓抽屜浮在 header（z-index:40）之上 */
+    .drawer{
+      position:fixed;
+      inset:0;
+      display:none;
+      z-index:100;     /* 或 999 都行，只要 >40 */
+    }
+    .drawer.show{display:block}
+    .drawer .mask{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+    .drawer .panel{position:absolute;right:0;top:0;bottom:0;width:520px;max-width:100%;background:var(--surface);
+      border-left:1px solid var(--border);padding:16px;overflow:auto}
+    .tabs{display:flex;gap:6px;margin:8px 0 12px}
+    .tab{padding:8px 10px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.06);cursor:pointer}
+    .tab.active{background:var(--primary);color:#052e1c;border-color:var(--primary);font-weight:900}
+    .vrow{display:flex;justify-content:space-between;gap:8px}
+    .toast{position:fixed;bottom:16px;right:16px;background:var(--surface-2);color:var(--ink);padding:10px 14px;border-radius:999px;box-shadow:var(--shadow);transform:translateY(12px);opacity:0;transition:.2s;border:1px solid var(--border)}
+    .toast.show{transform:translateY(0);opacity:1}
+    .skeleton{position:relative;overflow:hidden;background:var(--bg-soft)}
+    .skeleton::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent);animation:shimmer 1.2s infinite}
+    @keyframes shimmer{100%{transform:translateX(100%)}}
+    /* === Equal tiles grid for dashboard === */
+:root{ --tile-h: 260px; }                 /* 每塊高度，想更高就改這個 */
+.main{ max-width: none; }                 /* 不要限制主欄寬度 */
+.dash-tiles{
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-auto-rows: var(--tile-h);
+  gap:12px;
+}
+.tile{                                    /* 統一的卡片外觀 */
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:12px;
+  display:flex; flex-direction:column;
+}
+.tile-3{ grid-column:span 3 / span 3; }   /* 12/3=4 塊一排 */
+.tile-6{ grid-column:span 6 / span 6; }   /* 如果想要寬兩倍 */
+.tile-12{ grid-column:1 / -1; }           /* 佔滿整排（少用） */
+
+/* 讓 Chart.js 填滿整塊，不保留長寬比 */
+.tile .chart-box{ position:relative; flex:1; min-height:0; }
+.tile .chart-box canvas{ position:absolute; inset:0; }
+
+/* KPI 小塊（可選） */
+.kpi{display:flex; align-items:center; justify-content:space-between;}
+.kpi .v{font-size:36px;font-weight:900}
+.kpi .t{color:var(--muted)}
+
+/* RWD：中螢幕 2 塊一排，小螢幕 1 塊一排 */
+@media (max-width:1200px){
+  .dash-tiles{ grid-template-columns:repeat(6,1fr) }
+  .tile-3{ grid-column:span 3 / span 3 }   /* 6/3=2 塊一排 */
+}
+@media (max-width:700px){
+  .dash-tiles{ grid-template-columns:repeat(1,1fr) }
+  .tile-3,.tile-6{ grid-column:span 1 / span 1 }
+  :root{ --tile-h: 220px; }
+}
+/* ===== Vehicles page layout ===== */
+#view-vehicles .veh-grid{            /* 只影響車輛頁：一欄往下排 */
+  display:grid; grid-template-columns:1fr; gap:12px;
+}
+
+/* 緊湊表格 */
+.table-compact thead th{ padding:8px 10px; }
+.table-compact tbody td{ padding:8px 10px; }
+#tblVehicles tbody tr{ border-bottom:1px solid rgba(255,255,255,.06); }
+#tblVehicles .battery{ min-width:68px; height:6px; }   /* 電量條更薄 */
+
+/* 小按鈕 */
+.btn-sm{ padding:6px 10px; border-radius:10px; font-weight:700; box-shadow:none; }
+#tblVehicles td.ops{ display:flex; gap:6px; flex-wrap:wrap; }
+/* === Vehicles header form becomes 2-column & compact === */
+#view-vehicles .head-card { padding:14px; }
+#view-vehicles .head-card .form-grid{
+  display:grid;
+  grid-template-columns: repeat(2, minmax(260px, 1fr));
+  gap:10px 16px;
+}
+#view-vehicles .head-card .form-grid .full{ grid-column:1 / -1; }
+#view-vehicles .head-card .actions{
+  display:flex; gap:8px; align-items:center;
+}
+/* 表單控件稍微矮一點，整卡就會更扁 */
+#view-vehicles .head-card .input,
+#view-vehicles .head-card .select{ height:40px; padding:8px 12px; }
+
+/* 讓車輛列表卡預留更多畫面高度 */
+#view-vehicles .list-card{ min-height: 62vh; }
+/* ===== Collapsible Sidebar ===== */
+.shell{ transition: grid-template-columns .18s ease; }
+.sidebar{ transition: width .18s ease, padding .18s ease; }
+
+.shell.collapsed{ grid-template-columns: 68px 1fr; }          /* 側欄縮到只剩圖示寬 */
+.shell.collapsed .sidebar{ width: 68px; padding:14px 6px; }
+
+.shell.collapsed .nav .group-title{ display:none; }
+.shell.collapsed .nav-btn{
+  justify-content:center;
+  padding:10px 6px;
+  font-size:0;                    /* 隱藏文字，只顯示圖示 */
+}
+.shell.collapsed .nav-btn .ic{
+  margin:0;                       /* 圖示置中 */
+  font-size:18px;                 /* 保持圖示大小 */
+  width:auto;
+}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3"></script>
+</head>
+<body>
+  <header>
+  <div class="brand">
+    <button id="btnNav" class="icon-btn" title="收合側欄" aria-label="收合側欄">☰</button>
+    <div class="logo">in</div>
+    <div>InMotion 車主後台</div>
+  </div>
+  <div class="h-actions">
+    <button id="btnTheme" class="icon-btn" title="切換主題">🌙</button>
+    <a class="btn" href="/owner/logout">登出</a>
+  </div>
+</header>
+
+  <div class="shell">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar">
+      <nav class="nav" aria-label="主選單">
+        <div class="group-title">總覽</div>
+        <button class="nav-btn active" data-view="dashboard"><span class="ic">📊</span>儀表板</button>
+        <div class="group-title">營運</div>
+        <button class="nav-btn" data-view="vehicles"><span class="ic">🚗</span>車輛</button>
+        <button class="nav-btn" data-view="trips"><span class="ic">🧾</span>行程</button>
+        <button class="nav-btn" data-view="map"><span class="ic">🗺️</span>地圖</button>
+        <div class="group-title">控制</div>
+        <button class="nav-btn" data-view="sim"><span class="ic">🧪</span>模擬</button>
+        <button class="nav-btn" data-view="settings"><span class="ic">⚙️</span>設定</button>
+      </nav>
+    </aside>
+
+    <!-- ===== Main ===== -->
+    <main class="main">
+
+      <!-- === Dashboard === -->
+      <section id="view-dashboard" class="view active">
+        <div class="page-title">
+          <h2>歡迎回來，{{ owner_name or '車主' }}</h2>
+          <div class="hint">資料自動更新</div>
+        </div>
+
+        <div class="kpis">
+          <div class="k"><div class="t">我的車輛</div><div class="v" id="kVehicles">—</div></div>
+          <div class="k"><div class="t">平均評分</div><div class="v" id="kAvg">—</div></div>
+          <div class="k"><div class="t">評論數</div><div class="v" id="kReviews">—</div></div>
+          <div class="k"><div class="t">在線車輛</div><div class="v" id="kOnline">—</div></div>
+        </div>
+        <div class="dash-tiles">
+  <!-- 日期範圍：佔滿一整列 -->
+  <section class="tile tile-3">
+    <h3>日期範圍</h3>
+    <div class="toolbar toolbar-date">
+  <input id="dFrom" type="date" class="input" style="width:150px">
+  <span class="hint">至</span>
+  <input id="dTo" type="date" class="input" style="width:150px">
+
+  <!-- 新增包一層 -->
+  <div class="btn-group">
+    <button id="btnRangeThisMonth" class="btn ghost">本月</button>
+    <button id="btnRangeYTD" class="btn ghost">今年</button>
+  </div>
+</div>
+    <div class="hint">會套用在下方所有圖表與總訂單數。</div>
+  </section>
+
+  <!-- 總訂單/營收（小卡） -->
+  <section class="tile tile-3 kpi">
+    <div class="t">總訂單數</div>
+    <div class="v" id="kTotalBookings">—</div>
+    <div class="hint" id="kTotalRevenue">—</div>
+  </section>
+
+  <!-- 快速操作（小卡） -->
+  <section class="tile tile-3">
+    <h3>快速操作</h3>
+    <div class="toolbar">
+      <label class="chip"><input type="checkbox" class="js-sim-toggle"> 模擬行駛</label>
+      <button class="btn ghost js-recall-all">招回全部</button>
+      <a class="btn" href="#" data-jump="vehicles">前往車輛</a>
+      <a class="btn ghost" href="#" data-jump="map">前往地圖</a>
+    </div>
+    <div class="hint">開啟模擬後，車輛會在城市中移動、接客；低電量自動返回充電站並提醒。</div>
+  </section>
+
+  <!-- 地點設定（小卡） -->
+  <section class="tile tile-3">
+    <h3>地點設定</h3>
+    <div class="toolbar">
+      <button class="btn ghost js-set-home">以地圖中心設為住處</button>
+      <button class="btn ghost js-set-depot">以地圖中心設為充電站</button>
+    </div>
+    <div class="hint">切到「地圖」頁，移動到想要的位置再按此兩個按鈕。</div>
+  </section>
+
+  <!-- 圖表：左右各 1/2 -->
+  <section class="tile tile-6">
+    <h3>行程狀態分佈</h3>
+    <div class="chart-box"><canvas id="chartStatus"></canvas></div>
+  </section>
+
+  <section class="tile tile-6">
+    <h3>時間序列：訂單量</h3>
+    <div class="chart-box"><canvas id="chartVolume"></canvas></div>
+  </section>
+
+  <section class="tile tile-6">
+    <h3>營收（依日彙總）</h3>
+    <div class="chart-box"><canvas id="chartRevenue"></canvas></div>
+  </section>
+
+  <section class="tile tile-6">
+    <h3>Top 5 車輛（營收）</h3>
+    <div class="chart-box"><canvas id="chartTopVehicles"></canvas></div>
+  </section>
+
+  <section class="tile tile-6">
+    <h3>車輛狀態（即時）</h3>
+    <div class="chart-box"><canvas id="chartVehStatus"></canvas></div>
+  </section>
+
+  <section class="tile tile-6">
+    <h3>電量分布（即時）</h3>
+    <div class="chart-box"><canvas id="chartBattery"></canvas></div>
+  </section>
+</div>
+ </section>
+
+<section id="view-vehicles" class="view">
+  <div class="page-title"><h2>車輛</h2></div>
+
+<div class="card head-card">
+  <h3>新增車輛</h3>
+  <div class="form-grid">
+    <label>車牌<input id="vPlate" class="input" placeholder="例如 AAA-1234"></label>
+    <label>車型<input id="vModel" class="input" placeholder="例如 Tesla Model Y"></label>
+
+    <label>電池容量 (kWh)<input id="vCap" type="number" step="0.01" class="input" placeholder="例如 75"></label>
+    <label>目前電量 (%)<input id="vSoc" type="number" step="0.01" class="input" placeholder="0~100"></label>
+
+    <label class="full">車輛位置（地址或「緯度,經度」）
+      <input id="vAddr" class="input" placeholder="例如：台北101 或 25.0339,121.5645">
+    </label>
+
+    <label>狀態
+      <select id="vStatus" class="select">
+        <option value="available">available</option>
+        <option value="on_trip">on_trip</option>
+        <option value="charging">charging</option>
+        <option value="offline">offline</option>
+      </select>
+    </label>
+
+    <div class="actions">
+      <button class="btn" id="btnAdd">新增車輛</button>
+      <button class="btn ghost" id="btnPreview">定位預覽</button>
+      <span class="hint" id="addHint"></span>
+    </div>
+  </div>
+</div>
+
+  <!-- 車輛清單：整列鋪滿 + 緊湊表格 -->
+  <div class="card">
+    <div class="toolbar">
+      <input id="q" class="input" style="min-width:220px" placeholder="搜尋車牌 / 車型 …">
+      <select id="fStatus" class="select" style="width:160px">
+        <option value="">狀態（全部）</option>
+        <option value="available">available</option>
+        <option value="on_trip">on_trip</option>
+        <option value="charging">charging</option>
+        <option value="offline">offline</option>
+      </select>
+      <select id="order" class="select" style="width:180px">
+        <option value="id">排序：ID</option>
+        <option value="plate">排序：車牌</option>
+        <option value="model">排序：車型</option>
+        <option value="battery">排序：電量</option>
+        <option value="rating">排序：評分</option>
+      </select>
+      <button id="btnExportVehicles" class="btn ghost" style="margin-left:auto">匯出車輛 CSV</button>
+      <button class="btn ghost" id="resetFilter">重設</button>
+    </div>
+    <div class="card list-card">
+    <table id="tblVehicles" class="table-compact">
+      <thead>
+        <tr>
+          <th class="th-sort" data-k="vehicle_id">ID</th>
+          <th class="th-sort" data-k="plate_number">車牌</th>
+          <th class="th-sort" data-k="model">車型</th>
+          <th class="th-sort" data-k="current_charge_percent">電量</th>
+          <th>狀態</th>
+          <th class="th-sort" data-k="avg_rating">平均評分</th>
+          <th>評論</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="8"><div class="skeleton" style="height:36px;border-radius:8px"></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+  </div>
+</section>
+
+      <!-- === Trips === -->
+      <section id="view-trips" class="view">
+        <div class="page-title"><h2>行程</h2><button id="btnExportTrips" class="btn ghost">匯出行程 CSV</button></div>
+        <div class="card">
+          <!-- view-trips 內 -->
+          <table id="tblTrips">
+            <thead>
+              <tr>
+                <th>Trip</th>
+                <th>車牌/車型</th>
+                <th>距離(km)</th>
+                <th>點數</th>
+                <th>狀態</th>
+                <th>時間</th>
+                <th>賠償</th> <!-- NEW -->
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="7"><div class="skeleton" style="height:42px;border-radius:8px"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- === Map === -->
+      <section id="view-map" class="view">
+        <div class="page-title"><h2>地圖</h2><span class="hint">群聚顯示已啟用，點擊數字可展開。</span></div>
+        <div class="card">
+          <div class="toolbar" style="margin-top:6px">
+            <label class="chip"><input type="checkbox" class="chkStatus" value="available" checked>available</label>
+            <label class="chip"><input type="checkbox" class="chkStatus" value="on_trip" checked>on_trip</label>
+            <label class="chip"><input type="checkbox" class="chkStatus" value="charging" checked>charging</label>
+            <label class="chip"><input type="checkbox" class="chkStatus" value="offline" checked>offline</label>
+            <select id="tileStyle" class="select" style="margin-left:auto;width:160px">
+              <option value="dark">地圖：Dark</option>
+              <option value="light">地圖：Light</option>
+            </select>
+          </div>
+          <div id="map" role="region" aria-label="我的車輛位置"></div>
+        </div>
+      </section>
+
+      <!-- === Simulation === -->
+      <section id="view-sim" class="view">
+        <div class="page-title"><h2>模擬</h2></div>
+        <div class="grid">
+          <div class="card">
+            <h3>行駛 / 招回</h3>
+            <div class="toolbar">
+              <label class="chip"><input type="checkbox" class="js-sim-toggle"> 模擬行駛</label>
+              <button class="btn ghost js-recall-all">招回全部（回住處）</button>
+            </div>
+            <p class="hint">車輛在市區隨機漫遊並接單；低電量會自動返充電站並通知。</p>
+          </div>
+          <div class="card">
+            <h3>偏好</h3>
+            <div class="toolbar">
+              <label class="chip"><input type="checkbox" id="spawnAtHomeToggle" checked> 新車初始位置在住處</label>
+            </div>
+            <p class="hint">若關閉，將改用後端回傳的座標（若無則仍回退到住處）。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- === Settings === -->
+      <section id="view-settings" class="view">
+        <div class="page-title"><h2>設定</h2></div>
+        <div class="grid">
+          <div class="card">
+            <h3>地點</h3>
+            <div class="toolbar">
+              <button class="btn js-set-home">以地圖中心設為住處</button>
+              <button class="btn ghost js-set-depot">以地圖中心設為充電站</button>
+              <a class="btn ghost" href="#" data-jump="map">開地圖</a>
+            </div>
+            <div class="hint">在「地圖」頁移動到目標位置後，再回到此處設定地點。</div>
+          </div>
+          <div class="card">
+            <h3>資料</h3>
+            <p class="hint">若列表或地圖顯示異常，可重新整理頁面；前端僅做視覺模擬，後端資料不受影響。</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Drawer：車輛詳情/評論 -->
+  <div class="drawer" id="drawer">
+    <div class="mask" onclick="toggleDrawer(false)"></div>
+    <div class="panel">
+      <div class="vrow" style="align-items:center">
+        <h3 id="dvTitle">車輛詳情</h3>
+        <button class="btn ghost" onclick="toggleDrawer(false)">關閉</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="sum">摘要</button>
+        <button class="tab" data-tab="trips">近期行程</button>
+        <button class="tab" data-tab="reviews">評論</button>
+        <button class="tab" data-tab="edit">編輯</button>
+      </div>
+      <div id="tab-sum"></div>
+      <div id="tab-trips" style="display:none"></div>
+      <div id="tab-reviews" style="display:none"></div>
+      <div id="tab-edit" style="display:none"></div>
+    </div>
+  </div>
+<!-- ===== Refund Drawer（車主申請退款） ===== -->
+<div class="drawer" id="refundDrawer">
+  <div class="mask" onclick="toggleRefund(false)"></div>
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>申請賠償</h3>
+      <button class="btn ghost" onclick="toggleRefund(false)">關閉</button>
+    </div>
+    <div id="rfTripSum" class="hint" style="margin:6px 0 12px">—</div>
+
+    <div class="card">
+      <label>賠償原因
+        <textarea id="rfReason" class="input" rows="4" placeholder="請簡述原因（必填）"></textarea>
+      </label>
+      <div class="grid" style="margin-top:10px">
+        <label>申請金額（點數）
+          <input id="rfAmount" type="number" min="1" class="input" placeholder="預設為該筆車資">
+        </label>
+        <label>聯絡電話（選填）
+          <input id="rfPhone" class="input" placeholder="方便客服聯繫">
+        </label>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        注意：送出後將進入審核，管理員可同意或暫緩，結果將以站內通知/Email 告知。
+      </div>
+      <div class="vrow" style="margin-top:12px;align-items:center">
+        <div class="hint" id="rfMsg"></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn ghost" onclick="toggleRefund(false)">取消</button>
+          <button class="btn" id="rfSubmit" onclick="submitRefund()">送出申請</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const $  = (q)=>document.querySelector(q);
+    const $$ = (q)=>Array.from(document.querySelectorAll(q));
+/* ========= 車主端退款：前端狀態 ========= */
+let refundByTrip = new Map();     // key: trip_id -> {status, refund_id, amount, reason, ...}
+let refundTripDraft = null;       // 當前要申請的那筆 trip 內容
+
+function toggleRefund(show){
+  const d = document.getElementById('refundDrawer');
+  if(!d) return;
+  if(show) d.classList.add('show'); else d.classList.remove('show');
+}
+
+/* 從後端撈取我申請過的退款（一次載入全部，避免多次打 API） */
+async function loadMyRefunds(){
+  const r = await safeJson('/owner/api/my_refunds');  // <-- 後端提供：{refunds:[{trip_id,refund_id,status,amount,reason,requested_at}]}
+  refundByTrip.clear();
+  (r.refunds||[]).forEach(x=> refundByTrip.set(x.trip_id, x));
+}
+
+/* 打開申請抽屜，帶入預設金額與摘要 */
+function openRefundFor(trip){
+  refundTripDraft = trip;
+  const sumEl = document.getElementById('rfTripSum');
+  const amtEl = document.getElementById('rfAmount');
+  const rsnEl = document.getElementById('rfReason');
+  const msgEl = document.getElementById('rfMsg');
+
+  rsnEl.value = '';
+  amtEl.value = Math.max(1, Math.round(Number(trip.fare)||1));
+  msgEl.textContent = '';
+
+  sumEl.textContent = `Trip #${trip.trip_id} · 車牌 ${trip.plate_number||'—'} · 車資 ${Math.round(trip.fare||0)} 點 · 狀態 ${trip.status}`;
+  toggleRefund(true);
+}
+
+/* 送出退款申請 */
+async function submitRefund(){
+  const btn = document.getElementById('rfSubmit');
+  const reason = document.getElementById('rfReason').value.trim();
+  const amount = Math.max(1, Number(document.getElementById('rfAmount').value||0));
+  const phone  = document.getElementById('rfPhone').value.trim();
+  const msgEl  = document.getElementById('rfMsg');
+
+  if(!refundTripDraft){ return; }
+  if(!reason){ msgEl.textContent='請填寫賠償原因'; return; }
+
+  btn.disabled = true; btn.textContent = '送出中…';
+  const res = await safeJson('/owner/api/refund_request', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      trip_id: refundTripDraft.trip_id,
+      amount, reason, phone
+    })
+  });
+  btn.disabled = false; btn.textContent = '送出申請';
+
+  if(res && !res._error && (res.success!==false)){
+    toast('已送出退款申請');
+    toggleRefund(false);
+    // 更新本地狀態與列表顯示
+    refundByTrip.set(refundTripDraft.trip_id, {
+      trip_id: refundTripDraft.trip_id,
+      refund_id: res.refund_id,
+      status: 'pending',
+      amount, reason, requested_at: new Date().toISOString()
+    });
+    paintTrips();   // 重新畫「行程」表格，讓該列出現「審核中」
+  }else{
+    toast('申請失敗：' + esc(res?.error || res?._error || 'unknown'), false);
+  }
+}
+
+/* ====== 修改原本 paintTrips：最後一欄顯示退款狀態/按鈕 ====== */
+const _paintTripsOrig = (typeof paintTrips === 'function') ? paintTrips : null;
+
+/* 覆寫 loadTrips：載完行程後連動撈退款狀態、再畫表 */
+const __loadTrips = loadTrips;
+loadTrips = async function(){
+  await __loadTrips.apply(this, arguments);
+  await loadMyRefunds().catch(()=>{});
+  paintTrips();
+}
+    /* ===== 安全轉義 ===== */
+    const esc = s => String(s ?? '')
+      .replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const jsStr = s => String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r?\n/g,'\\n');
+
+    /* ===== THEME ===== */
+    /* ===== SIDEBAR TOGGLE (collapse/expand) ===== */
+(function(){
+  const key = 'im_owner_nav_collapsed';
+  const shell = document.querySelector('.shell');
+  const btn = document.getElementById('btnNav');
+
+  // 工具：設定狀態 + 儲存
+  function setCollapsed(on){
+    shell.classList.toggle('collapsed', on);
+    localStorage.setItem(key, on ? '1' : '0');
+    btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+    btn.title = on ? '展開側欄' : '收合側欄';
+    btn.textContent = on ? '⟩' : '☰';         // 收合後顯示「展開」的符號
+  }
+
+  // 把每個側欄按鈕的文字設為 title，收合時當作提示
+  document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{
+    if(!b.getAttribute('title')){
+      const txt = b.textContent.trim();
+      if(txt) b.setAttribute('title', txt);
+    }
+  });
+
+  // 初始狀態（讀 localStorage）
+  setCollapsed(localStorage.getItem(key) === '1');
+
+  // 點擊切換
+  btn?.addEventListener('click', ()=>{
+    setCollapsed(!shell.classList.contains('collapsed'));
+  });
+})();
+    (function(){
+      const key='im_owner_theme';
+      const saved = localStorage.getItem(key);
+      if(saved){
+        document.documentElement.setAttribute('data-theme', saved);
+        $('#btnTheme').textContent = saved==='dark'?'🌙':'☀️';
+        // 主題與圖磚同步
+        const sel = $('#tileStyle');
+        if(sel){ sel.value = (saved==='dark' ? 'dark' : 'light'); }
+      }
+      $('#btnTheme').addEventListener('click', ()=>{
+        const cur = document.documentElement.getAttribute('data-theme')||'dark';
+        const next = cur==='dark'?'light':'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem(key, next);
+        $('#btnTheme').textContent = next==='dark'?'🌙':'☀️';
+        // 地圖底圖切換
+        const tileSel = $('#tileStyle');
+        if(tileSel){
+          tileSel.value = (next==='dark'?'dark':'light');
+          tileSel.dispatchEvent(new Event('change'));
+        }
+      });
+    })();
+
+    /* ===== NAV / VIEW SWITCH ===== */
+    const views = ['dashboard','vehicles','trips','map','sim','settings'];
+    function showView(key){
+      views.forEach(v=>{
+        const el = document.getElementById('view-'+v);
+        if(el) el.classList.toggle('active', v===key);
+        document.querySelectorAll('.nav-btn[data-view]')
+          .forEach(b=> b.classList.toggle('active', b.dataset.view===key));
+      });
+      if(key==='map'){ setTimeout(()=> map.invalidateSize(), 200); }
+    }
+    document.querySelectorAll('.nav-btn[data-view]').forEach(btn=>{
+      btn.addEventListener('click', ()=> showView(btn.dataset.view));
+    });
+    document.querySelectorAll('[data-jump]').forEach(a=>{
+      a.addEventListener('click', (e)=>{ e.preventDefault(); showView(a.dataset.jump); });
+    });
+
+    /* ===== Toast + safe JSON ===== */
+    const toast = (msg, ok=true)=>{
+      const t = $('#toast'); t.textContent = msg;
+      t.style.background = ok ? 'var(--surface-2)' : 'rgba(220,38,38,.85)';
+      t.classList.add('show'); setTimeout(()=> t.classList.remove('show'), 2000);
+    };
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+    async function safeJson(url, opts = {}){
+      let res, text = '';
+      const headers = {'Accept':'application/json', ...(opts.headers||{})};
+      if(csrf) headers['X-CSRF-Token'] = csrf;
+      try{
+        res = await fetch(url, { credentials:'same-origin', headers, ...opts });
+      }catch(e){ return { _error:'network', message:e.message }; }
+      const ct = res.headers.get('content-type') || '';
+      try{ text = await res.text(); }catch(e){ return { _error:'read-failed' }; }
+      if(!ct.includes('application/json')) return { _error:'non-json', status:res.status, body:text };
+      try{ return JSON.parse(text); }catch(e){ return { _error:'bad-json', status:res.status, body:text }; }
+    }
+
+    /* ===== 預設地點 ===== */
+    const initialHome  = JSON.parse(localStorage.getItem('im_home') || 'null')  || {lat:25.0375,lng:121.5637};
+    const initialDepot = JSON.parse(localStorage.getItem('im_depot')|| 'null')  || {lat:25.0339,lng:121.5645};
+
+    /* ===== MAP ===== */
+    const map = L.map('map');
+    let baseDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap & Carto' });
+    let baseLight = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
+    baseDark.addTo(map);
+    map.setView([initialHome.lat, initialHome.lng], 12);
+
+    $('#tileStyle') && $('#tileStyle').addEventListener('change', ()=>{
+      const v = $('#tileStyle').value;
+      if(v==='light'){ map.removeLayer(baseDark); baseLight.addTo(map); } else { map.removeLayer(baseLight); baseDark.addTo(map); }
+    });
+
+    let cluster = L.markerClusterGroup({ disableClusteringAtZoom: 16 });
+    map.addLayer(cluster);
+    let allVehicles = [];
+    const enabledStatuses = new Set(['available','on_trip','charging','offline']);
+
+    function statusColor(s){
+      switch(s){
+        case 'available': return getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#22c55e';
+        case 'on_trip':  return '#60a5fa';
+        case 'charging': return '#fbbf24';
+        default:         return '#94a3b8';
+      }
+    }
+    function batteryBadge(pct){
+      if(pct==null) return '';
+      if(pct < 12) return `<span class="tag" style="border:1px solid var(--danger);color:#fecaca;background:rgba(239,68,68,.12);padding:2px 6px;border-radius:8px">低電量</span>`;
+      if(pct < 30) return `<span class="tag" style="border:1px solid var(--warn);color:#fed7aa;background:rgba(245,158,11,.12);padding:2px 6px;border-radius:8px">較低</span>`;
+      return '';
+    }
+
+    /* ===== Map Markers ===== */
+    let markerById = new Map();
+    let firstFit = true;
+    // ==== 平滑移動 Marker（約 800ms）====
+function animateMarkerTo(marker, toLat, toLng, ms = 800){
+  try{ if(marker.__raf) cancelAnimationFrame(marker.__raf); }catch(e){}
+  const from = marker.getLatLng();
+  if(!from) { marker.setLatLng([toLat, toLng]); return; }
+
+  // 長距離跳躍直接就位，避免跨城拉絲
+  const dLat = toLat - from.lat, dLng = toLng - from.lng;
+  const bigJump = Math.abs(dLat) + Math.abs(dLng) > 0.25; // ~0.25° 粗略 ~25km
+  if(bigJump){ marker.setLatLng([toLat, toLng]); if(cluster.refreshClusters){ try{ cluster.refreshClusters(marker);}catch{ cluster.refreshClusters(); } } return; }
+
+  const start = performance.now();
+  const ease = t => t<.5 ? 2*t*t : -1+(4-2*t)*t; // easeInOutQuad
+  const step = (now)=>{
+    const p = Math.min(1, (now - start) / ms);
+    const k = ease(p);
+    const lat = from.lat + dLat * k;
+    const lng = from.lng + dLng * k;
+    marker.setLatLng([lat, lng]);
+    if(p < 1){
+      marker.__raf = requestAnimationFrame(step);
+    }else{
+      marker.__raf = null;
+      if(cluster.refreshClusters){
+        try{ cluster.refreshClusters(marker); }catch{ cluster.refreshClusters(); }
+      }
+    }
+  };
+  marker.__raf = requestAnimationFrame(step);
+}
+    function drawMarkers(rows){
+  const seen = new Set();
+  const pts = [];
+
+  rows
+    .filter(veh => enabledStatuses.has(veh.status))
+    .forEach(veh => {
+      const lat = veh.location_lat;
+      const lng = veh.location_lng;
+      if (lat == null || lng == null) return;
+
+      const dotHTML = `<div style="width:14px;height:14px;border-radius:50%;
+        background:${statusColor(veh.status)};
+        border:2px solid var(--bg);box-shadow:0 0 0 2px rgba(0,0,0,.2)"></div>`;
+
+      const popup = `
+        <b>${esc(veh.plate_number)}</b> · ${esc(veh.model||'')}<br/>
+        狀態：${esc(veh.status)}<br/>
+        電量：${veh.current_charge_percent ?? '—'}% ${batteryBadge(veh.current_charge_percent)}<br/>
+        評分：${(veh.avg_rating!=null? Number(veh.avg_rating).toFixed(2) : '—')}（${veh.review_count||0}則）
+      `;
+
+      let m = markerById.get(veh.vehicle_id);
+      if (!m){
+        m = L.marker([lat, lng], { icon: L.divIcon({ className:'', html: dotHTML }) })
+              .bindPopup(popup);
+        m.__status = veh.status;
+        markerById.set(veh.vehicle_id, m);
+        cluster.addLayer(m);
+      } else {
+        animateMarkerTo(m, lat, lng, 900);
+        if (m.__status !== veh.status){
+          m.__status = veh.status;
+          m.setIcon(L.divIcon({ className:'', html: dotHTML }));
+          if (cluster.refreshClusters){
+            try { cluster.refreshClusters(m); } catch { cluster.refreshClusters(); }
+          }
+        }
+        m.setPopupContent(popup);
+      }
+
+      seen.add(veh.vehicle_id);
+      pts.push([lat, lng]);
+    });
+
+  // 移除消失的
+  for (const [id, m] of markerById){
+    if (!seen.has(id)){ cluster.removeLayer(m); markerById.delete(id); }
+  }
+
+  if (firstFit && pts.length){
+    map.fitBounds(L.latLngBounds(pts), { padding:[20,20] });
+    firstFit = false;
+  }
+}
+
+    /* ===== 行程 ===== */
+    let tripsCache = [];
+    function paintTrips(){
+  const tb = document.querySelector('#tblTrips tbody'); if(!tb) return; tb.innerHTML='';
+
+  (tripsCache||[]).forEach(x=>{
+    const when = (x.requested_at||'').replace('T',' ').slice(0,19);
+    const fare = (x.fare!=null)? ` ${Number(x.fare).toFixed(0)}點`:'';
+    const dist = (x.distance_km!=null)? Number(x.distance_km).toFixed(2):'';
+
+    // 退款狀態 / 按鈕
+    const rf = refundByTrip.get(x.trip_id);
+    let rfHtml = '';
+    if(rf){
+      const color = rf.status==='approved' ? 'style="color:#16a34a;font-weight:900"'
+                  : rf.status==='held'     ? 'style="color:#f59e0b;font-weight:900"'
+                  : rf.status==='rejected' ? 'style="color:#ef4444;font-weight:900"'
+                  : '';
+      const label = rf.status==='approved' ? '已退款'
+                  : rf.status==='held'     ? '暫緩'
+                  : rf.status==='rejected' ? '已駁回'
+                  : '審核中';
+      rfHtml = `<span ${color}>${label}</span>`;
+    }else{
+      const st = String(x.status||'').toLowerCase();
+      const okStatus = (st==='completed' || st==='ongoing');
+      const d = parseWhen(x.requested_at);
+      const within7d = !d || ((Date.now()-d.getTime())/86400000 <= 7);
+      rfHtml = (okStatus && within7d)
+        ? `<button class="btn ghost btn-sm" onclick='openRefundFor(${JSON.stringify(x).replace(/"/g,'&quot;')})'>申請賠償</button>`
+        : `<span class="hint">不可申請</span>`;
+    }
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${esc(x.trip_id)}</td>
+      <td>${esc(x.plate_number||'')} / ${esc(x.model||'')}</td>
+      <td>${dist}</td>
+      <td>${fare}</td>
+      <td>${esc(x.status)}</td>
+      <td>${esc(when)}</td>
+      <td>${rfHtml}</td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+    async function loadTrips(){
+  const t = await safeJson('/owner/api/my_trips');
+  const tbody = document.querySelector('#tblTrips tbody');
+  if(t._error){
+    if(tbody) tbody.innerHTML = `<tr><td colspan="7" class="hint">行程載入失敗（${esc(t._error)}）</td></tr>`;
+    return;
+  }
+  tripsCache = t.trips||[];
+  try{ await loadMyRefunds(); }catch(e){}
+  paintTrips();
+}
+
+    /* ===== KPI ===== */
+    function updateKPIs(){
+      $('#kVehicles') && ($('#kVehicles').textContent = allVehicles.length);
+      $('#kOnline')   && ($('#kOnline').textContent   = allVehicles.filter(v=>v.status && v.status!=='offline').length);
+      let sum=0,cnt=0,rv=0;
+      allVehicles.forEach(v=>{ if(v.avg_rating!=null){sum+=v.avg_rating; cnt++;} rv += (v.review_count||0); });
+      $('#kAvg') && ($('#kAvg').textContent = cnt? (sum/cnt).toFixed(2) : '—');
+      $('#kReviews') && ($('#kReviews').textContent = rv);
+    }
+    const isVehiclesActive = ()=> $('#view-vehicles')?.classList.contains('active');
+
+    /* ===== 車輛：載入 + 篩選 + 排序 ===== */
+    let sortKey = 'vehicle_id', sortAsc = true;
+    const numericCols = new Set(['vehicle_id','current_charge_percent','avg_rating','review_count']);
+
+    function applyFilterAndPaint(){
+      const qEl = $('#q');
+      const stEl = $('#fStatus');
+      const q = qEl ? qEl.value.trim().toLowerCase() : '';
+      const st = stEl ? stEl.value : '';
+
+      let rows = allVehicles.slice();
+      if(q){
+        rows = rows.filter(v =>
+          String(v.plate_number||'').toLowerCase().includes(q) ||
+          String(v.model||'').toLowerCase().includes(q)
+        );
+      }
+      if(st) rows = rows.filter(v => v.status===st);
+
+      rows.sort((a,b)=>{
+        let ka = a[sortKey], kb = b[sortKey];
+        if (numericCols.has(sortKey)){ ka = +ka || 0; kb = +kb || 0; }
+        else { ka = String(ka ?? ''); kb = String(kb ?? ''); }
+        return ka<kb ? (sortAsc?-1:1) : ka>kb ? (sortAsc?1:-1) : 0;
+      });
+
+      updateKPIs();
+      if (isVehiclesActive()) paintVehicleTable(rows);
+      drawMarkers(rows);
+    }
+
+    function renderBattery(pct){
+      const v = (pct==null?0:Math.max(0, Math.min(100, pct)));
+      return `<div style="display:flex;align-items:center;gap:6px">
+                <div class="battery"><i style="width:${v}%"></i></div>
+                <span class="hint">${pct==null?'—':v+'%'}${batteryBadge(pct)?' · ':''}</span>${batteryBadge(pct)}
+              </div>`;
+    }
+    function renderStatus(s){
+      return `<span class="status-pill"><span class="dot" style="background:${statusColor(s)}"></span>${esc(s)}</span>`;
+    }
+    function renderStars(avg){
+      if(avg==null) return '—';
+      const full = Math.floor(avg);
+      const half = (avg - full)>=0.5?1:0;
+      return `<span class="stars" aria-label="${avg.toFixed(2)} 星">${'★'.repeat(full)}${half?'½':''}${'☆'.repeat(Math.max(0,5-full-half))}</span> <span class="hint">${avg.toFixed(2)}</span>`;
+    }
+
+    function paintVehicleTable(rows){
+      const tb = $('#tblVehicles tbody'); if(!tb) return; tb.innerHTML='';
+
+      rows.forEach(x=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+        <td>${x.vehicle_id}</td>
+        <td>${esc(x.plate_number)}</td>
+        <td>${esc(x.model||'')}</td>
+        <td>${renderBattery(x.current_charge_percent)}</td>
+        <td>${renderStatus(x.status)}</td>
+        <td>${x.avg_rating!=null? renderStars(x.avg_rating) : '—'}</td>
+        <td>${x.review_count||0}</td>
+        <td class="ops">
+        <button class="btn btn-sm ghost" onclick="openVehicle(${x.vehicle_id})">詳情</button>
+        <button class="btn btn-sm ghost" onclick="openReviews(${x.vehicle_id}, '${jsStr(x.plate_number)}')">評論</button>
+        <button class="btn btn-sm ${x.status==='offline'?'':'danger'}" onclick="toggleOnline(${x.vehicle_id}, '${jsStr(x.status)}')">
+        ${x.status==='offline' ? '上線' : '下線'}
+        </button>
+        <button class="btn btn-sm ghost" onclick="recallOne(${x.vehicle_id})">招回</button>
+        <button class="btn btn-sm ghost" onclick="dispatchOne(${x.vehicle_id})">出勤</button>
+        </td>
+        `;
+        tb.appendChild(tr);
+      });
+    }
+
+    async function loadVehicles(){
+  const resp = await safeJson('/owner/api/my_vehicles');
+  if(resp._error){ allVehicles=[]; updateKPIs(); paintVehicleTable([]); return; }
+  const server = resp.vehicles || [];
+  allVehicles = sim.enabled ? sim.snapshot(server) : server;
+  applyFilterAndPaint();
+}
+
+    /* ===== 一鍵上下線 ===== */
+    async function toggleOnline(id, cur){
+      const next = (cur==='offline') ? 'available' : 'offline';
+      const res = await safeJson(`/owner/api/vehicle/${id}/status`, {
+        method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ status: next })
+      });
+      if(res && !res._error){ toast('狀態已更新'); await loadVehicles(); }
+      else{ toast('切換失敗：' + esc(res?.error || res?._error || 'unknown'), false); }
+    }
+    window.toggleOnline = toggleOnline;
+
+    /* ===== 抽屜：詳情/評論/編輯 ===== */
+    let drawerVehicleId = null, _lastFocus=null;
+    function toggleDrawer(show){
+      const d = $('#drawer');
+      if(show){ _lastFocus=document.activeElement; d.classList.add('show'); document.querySelector('.panel .tab')?.focus(); }
+      else{ d.classList.remove('show'); _lastFocus?.focus?.(); }
+    }
+    function switchTab(key){
+      ['sum','trips','reviews','edit'].forEach(k=>{
+        $('#tab-'+k).style.display = (k===key)?'block':'none';
+        document.querySelector(`.tab[data-tab="${k}"]`).classList.toggle('active', k===key);
+      });
+    }
+    document.addEventListener('keydown', e=>{ if(e.key==='Escape') toggleDrawer(false); });
+    document.querySelectorAll('.tab').forEach(b=> b.onclick = () => switchTab(b.dataset.tab));
+
+    /* ===== 地理編碼（節流 + v2） ===== */
+    let _lastGeo = 0;
+    async function geocodeAddr(addr){
+      const q = /台灣|Taiwan/i.test(addr) ? addr : (addr + ' 台灣');
+      const wait = Date.now() - _lastGeo < 1100 ? 1100 - (Date.now() - _lastGeo) : 0;
+      if (wait) await new Promise(r=>setTimeout(r, wait));
+      _lastGeo = Date.now();
+      try{
+        const url = 'https://nominatim.openstreetmap.org/search'
+          + '?format=jsonv2&limit=1&accept-language=zh-TW&q=' + encodeURIComponent(q);
+        // 瀏覽器無法自訂 User-Agent，此為前端可行的最小實作。大量使用請改走後端 proxy。
+        const r = await fetch(url, { headers:{ 'Accept':'application/json' } });
+        if(!r.ok) return null;
+        const arr = await r.json();
+        if(!arr || !arr[0]) return null;
+        return { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon) };
+      }catch(e){ return null; }
+    }
+
+    /* ===== Payload 清理與狀態標準化 ===== */
+    function cleanPayload(o){
+      Object.keys(o).forEach(k=>{
+        const v = o[k];
+        const isBad = v===undefined || v===null || (typeof v==='number' && Number.isNaN(v)) || v===''; 
+        if(isBad) delete o[k];
+      });
+      return o;
+    }
+    function canonStatus(v){
+      if(!v) return 'available';
+      const s = String(v).toLowerCase();
+      if(s.startsWith('avail')) return 'available';
+      if(s.startsWith('on_') || s==='ontrip') return 'on_trip';
+      if(s.startsWith('charg')) return 'charging';
+      if(s.startsWith('off')) return 'offline';
+      return 'available';
+    }
+
+    async function openVehicle(id){
+      drawerVehicleId = id; toggleDrawer(true); switchTab('sum');
+      $('#dvTitle').textContent = '車輛詳情 #' + id;
+      $('#tab-sum').innerHTML = '載入中…'; $('#tab-trips').innerHTML=''; $('#tab-reviews').innerHTML=''; $('#tab-edit').innerHTML='';
+
+      const j = await safeJson(`/owner/api/vehicle/${id}`);
+      const v = (!j || j._error) ? (allVehicles.find(x=>x.vehicle_id===id) || {}) : (j.vehicle||j);
+      const ratingTxt = (v.avg_rating!=null ? v.avg_rating.toFixed(2) : '—') + `（${v.review_count||0}則）`;
+
+      $('#tab-sum').innerHTML = `
+        <div class="card card-subtle">
+          <div class="vrow" style="align-items:center">
+            <div><b>${esc(v.plate_number||'—')}</b> · ${esc(v.model||'—')}</div>
+            <div>${batteryBadge(v.current_charge_percent)}</div>
+          </div>
+          <div class="hint" style="margin-top:6px">狀態：${esc(v.status||'—')} · 電量：${v.current_charge_percent??'—'}% · 評分：${esc(ratingTxt)}</div>
+          <div class="hint">座標：${v.location_lat??'—'}, ${v.location_lng??'—'}</div>
+        </div>
+      `;
+
+      const t = await safeJson(`/owner/api/vehicle/${id}/recent_trips`);
+      if(!t || t._error || !(t.trips||[]).length){
+        $('#tab-trips').innerHTML = '<div class="card">尚無行程或無法取得資料。</div>';
+      }else{
+        const wrap = document.createElement('div');
+        (t.trips||[]).forEach(x=>{
+          const when = (x.requested_at||'').replace('T',' ').slice(0,19);
+          const dist = (x.distance_km!=null)? Number(x.distance_km).toFixed(2):'';
+          const fare = (x.fare!=null)? `${Number(x.fare).toFixed(0)}點`:'';
+          const c = document.createElement('div');
+          c.className='card'; c.style.marginBottom='10px';
+          c.innerHTML = `<div class="vrow"><b>Trip #${esc(x.trip_id)}</b><span class="hint">${esc(when)}</span></div>
+                         <div class="hint" style="margin-top:6px">距離 ${dist} km · 車資 ${fare} · 狀態 ${esc(x.status)}</div>`;
+          wrap.appendChild(c);
+        });
+        $('#tab-trips').appendChild(wrap);
+      }
+
+      await openReviews(id, v.plate_number||('#'+id), true);
+
+      $('#tab-edit').innerHTML = `
+        <div class="grid">
+          <label>車型<input id="edModel" class="input" value="${esc(v.model||'')}"></label>
+          <label>電量(%)<input id="edSoc" type="number" step="0.01" class="input" value="${v.current_charge_percent??''}"></label>
+          <label class="full">位置（地址或「緯度,經度」）<input id="edAddr" class="input" placeholder="例如：台北101 或 25.0339,121.5645"></label>
+          <label>狀態
+            <select id="edStatus" class="select">
+              ${['available','on_trip','charging','offline'].map(s=>`<option value="${s}" ${s===(v.status||'')?'selected':''}>${s}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="vrow" style="margin-top:10px;align-items:center">
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="btnSaveEd">儲存</button>
+            <button class="btn ghost" id="btnCloseEd">取消</button>
+          </div>
+          <span class="hint" id="edHint"></span>
+        </div>
+      `;
+      $('#btnCloseEd').onclick = ()=> switchTab('sum');
+
+      // 儲存（最小合法集合）
+      $('#btnSaveEd').onclick = async ()=>{
+        const soc = parseFloat($('#edSoc').value);
+        const payload = cleanPayload({
+          model: $('#edModel').value.trim(),
+          current_charge_percent: Number.isNaN(soc) ? undefined : soc,
+          status: canonStatus($('#edStatus').value)
+        });
+
+        const addr = $('#edAddr').value.trim();
+        if(addr){
+          const p = parseLatLng(addr) || await geocodeAddr(addr);
+          if(p){ payload.location_lat=p.lat; payload.location_lng=p.lng; }
+        }
+
+        $('#btnSaveEd').disabled=true; $('#edHint').textContent='儲存中…';
+        const r = await safeJson(`/owner/api/vehicle/${id}`,{
+          method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+        });
+        $('#btnSaveEd').disabled=false;
+
+        if(!r || r._error){
+          const msg = r?.error || r?._error || (typeof r?.body==='string'? r.body : 'unknown');
+          $('#edHint').textContent='失敗：'+ esc(msg);
+          toast('更新失敗：' + esc(msg), false);
+          return;
+        }
+        $('#edHint').textContent='已更新'; toast('車輛已更新'); loadVehicles(); switchTab('sum');
+      };
+    }
+    window.openVehicle = openVehicle;
+
+    async function openReviews(vehicleId, plate, intoDrawer=false){
+      if(!intoDrawer){ toggleDrawer(true); switchTab('reviews'); $('#dvTitle').textContent = `車輛 ${plate} 的評論`; }
+      const box = $('#tab-reviews'); box.innerHTML = '載入中…';
+      const r = await safeJson(`/owner/api/vehicle/${vehicleId}/reviews`);
+      if(r._error){ box.innerHTML = '<div class="card">無法取得評論</div>'; return; }
+      const head = `<div class="hint" style="margin:6px 0 12px">平均評分 ${r.avg_rating ?? '—'}，共 ${r.count ?? 0} 筆</div>`;
+      const wrap = document.createElement('div'); wrap.innerHTML = head;
+      (r.reviews||[]).forEach(rv=>{
+        const d = document.createElement('div');
+        d.className = 'card'; d.style.marginBottom = '10px';
+        d.innerHTML = `
+          <div class="vrow" style="align-items:center">
+            <div><b>★ ${esc(rv.rating)}</b> · <span class="hint">${esc(rv.user_name)}</span></div>
+            <div class="hint">${esc(rv.created_at)}</div>
+          </div>
+          <div style="margin-top:8px">${rv.comment ? esc(rv.comment) : '<span class="hint">（無內容）</span>'}</div>
+        `;
+        wrap.appendChild(d);
+      });
+      box.innerHTML=''; box.appendChild(wrap);
+    }
+    window.openReviews = openReviews;
+
+    /* ===== 工具 ===== */
+    function parseLatLng(text){
+      const m = String(text||'').trim().match(/^\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*$/);
+      if(!m) return null;
+      const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+      if (isNaN(lat) || isNaN(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) return null;
+      return {lat, lng};
+    }
+
+    async function setVehicleByAddress(vehicleId, address){
+  const p = parseLatLng(address) || await geocodeAddr(address); // 已在上方宣告過
+  if(!p) throw new Error('查不到地址：' + address);
+  return safeJson(`/owner/api/vehicle/${vehicleId}`, {
+    method:'PATCH',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ location_lat:p.lat, location_lng:p.lng })
+  });
+}
+window.setVehicleByAddress = setVehicleByAddress; // 讓 Console 也能用
+    /* ===== 新增車輛（最小合法集合） ===== */
+    $('#btnAdd') && $('#btnAdd').addEventListener('click', async ()=>{
+      const plate = $('#vPlate').value.trim().toUpperCase();
+      const model = $('#vModel').value.trim();
+      if(!plate || !model){ $('#addHint').textContent='請輸入車牌與車型'; return; }
+
+      const cap = parseFloat($('#vCap').value);
+      const soc = parseFloat($('#vSoc').value);
+      const addr = $('#vAddr').value.trim();
+
+      // 轉座標（失敗就不送地址）
+      let point = null;
+      if (addr) point = parseLatLng(addr) || await geocodeAddr(addr);
+      if (!point) {
+        const home = JSON.parse(localStorage.getItem('im_home') || 'null');
+        if(home) point = home; // 沒填/找不到就放住處
+      }
+
+      const payload = cleanPayload({
+        plate_number: plate,
+        model: model,
+        status: canonStatus($('#vStatus').value),
+        battery_capacity_kwh: Number.isNaN(cap) ? undefined : cap,
+        current_charge_percent: Number.isNaN(soc) ? undefined : soc,
+        location_lat: point?.lat,
+        location_lng: point?.lng
+      });
+
+      $('#btnAdd').disabled = true; $('#addHint').textContent = '新增中…';
+      const j = await safeJson('/owner/api/vehicle', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+      });
+      $('#btnAdd').disabled = false;
+
+      if(!j || j._error || j.success===false){
+        const msg = j?.error || j?._error || (typeof j?.body==='string'? j.body : '未知錯誤');
+        $('#addHint').textContent = '失敗：' + esc(msg); toast('新增失敗：' + esc(msg), false);
+        return;
+      }
+      $('#addHint').textContent = '已新增 #' + (j.vehicle_id ?? '');
+      ['#vPlate','#vModel','#vCap','#vSoc','#vAddr'].forEach(sel=>$(sel).value='');
+      $('#vStatus').value='available'; toast('已新增車輛'); await loadVehicles();
+    });
+
+    // 預覽定位
+    // 新增車輛：定位預覽
+$('#btnPreview')?.addEventListener('click', async ()=>{
+  const addr = $('#vAddr').value.trim();
+  if(!addr){ toast('請先輸入地址', false); return; }
+  const p = parseLatLng(addr) || await geocodeAddr(addr);
+  if(!p){ toast('查不到該地址', false); return; }
+  showPreview(p.lat, p.lng, '位置預覽');  // 會自動切到地圖並開啟預覽
+});
+    let previewMarker=null;
+    function showPreview(lat,lng,label){
+      if(previewMarker) map.removeLayer(previewMarker);
+      previewMarker = L.marker([lat,lng]).addTo(map).bindPopup(label).openPopup();
+      map.setView([lat,lng], 15); showView('map'); setTimeout(()=> map.invalidateSize(), 250);
+    }
+
+    /* ===== 互動：搜尋/篩選/排序 ===== */
+    $('#q') && ($('#q').oninput = applyFilterAndPaint);
+    $('#fStatus') && ($('#fStatus').onchange = applyFilterAndPaint);
+    $('#order') && ($('#order').onchange = ()=>{
+      const v = $('#order').value;
+      sortKey = (v==='plate'?'plate_number': v==='battery'?'current_charge_percent': v==='rating'?'avg_rating': v==='model'?'model':'vehicle_id');
+      sortAsc = true; applyFilterAndPaint();
+    });
+    $('#resetFilter') && ($('#resetFilter').onclick = ()=>{
+      $('#q').value=''; $('#fStatus').value=''; $('#order').value='id'; sortKey='vehicle_id'; sortAsc=true; applyFilterAndPaint();
+    });
+    document.querySelectorAll('#tblVehicles thead .th-sort').forEach(th=>{
+      th.addEventListener('click', ()=>{
+        const k = th.dataset.k; sortAsc = (sortKey===k) ? !sortAsc : true; sortKey = k; applyFilterAndPaint();
+      });
+    });
+
+    // 地圖狀態篩選
+    document.querySelectorAll('.chkStatus').forEach(ch=>{
+      ch.onchange = ()=>{ if(ch.checked) enabledStatuses.add(ch.value); else enabledStatuses.delete(ch.value); drawMarkers(allVehicles); };
+    });
+
+    /* ===== 匯出 CSV ===== */
+    function toCSV(rows, heads){
+      const escCsv = (v)=>{ if(v==null) return ''; const s=String(v).replace(/"/g,'""'); return /[",\n]/.test(s)?`"${s}"`:s; };
+      return [heads.map(escCsv).join(','), ...rows.map(r=>heads.map(h=>escCsv(r[h])).join(','))].join('\n');
+    }
+    $('#btnExportVehicles') && ($('#btnExportVehicles').onclick = ()=>{
+      const heads=['vehicle_id','plate_number','model','current_charge_percent','status','avg_rating','review_count','location_lat','location_lng'];
+      const csv = toCSV(allVehicles, heads);
+      const blob = new Blob(["\uFEFF"+csv],{type:'text/csv;charset=utf-8;'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='vehicles.csv'; a.click();
+    });
+    $('#btnExportTrips') && ($('#btnExportTrips').onclick = ()=>{
+      const heads=['trip_id','plate_number','model','distance_km','fare','status','requested_at'];
+      const csv = toCSV(tripsCache, heads);
+      const blob = new Blob(["\uFEFF"+csv], {type:'text/csv;charset=utf-8;'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='trips.csv'; a.click();
+    });
+
+    /* ========== 模擬引擎（含住處 & 招回） ========== */
+    const sim = {
+      enabled: false,
+      tickMs: 3000,
+      speed: { roam: 30, trip: 42, ret: 45 }, // km/h
+      drainPerKm: 0.35,
+      chargePerTick: 4,
+      lowPct: 12,
+      bounds: { lat:[24.95,25.12], lng:[121.45,121.63] },
+      depot: JSON.parse(localStorage.getItem('im_depot')||'null') || initialDepot,
+      home:  JSON.parse(localStorage.getItem('im_home')||'null')  || initialHome,
+      state: new Map(),
+      timer: null,
+      depotMarker: null,
+      homeMarker: null,
+
+      snapshot(server){
+        const spawnAtHome = localStorage.getItem('im_spawn_at_home') !== '0';
+        server.forEach(v=>{
+          let s = this.state.get(v.vehicle_id);
+          if(!s){
+            let lat=v.location_lat, lng=v.location_lng;
+            if((lat==null || lng==null) && spawnAtHome){ lat=this.home.lat; lng=this.home.lng; }
+            s = {
+              lat, lng,
+              battery: v.current_charge_percent ?? 80,
+              status: (v.status==='offline'?'offline':'available'),
+              mode: (v.status==='offline'?'idle':'roam'),
+              target: null, plate: v.plate_number, model: v.model, lowWarned:false
+            };
+            this.state.set(v.vehicle_id, s);
+          }else{
+            s.plate = v.plate_number; s.model = v.model;
+            if(v.status==='offline'){ s.status='offline'; s.mode='idle'; }
+          }
+        });
+        return server.map(v=>{
+          const s = this.state.get(v.vehicle_id);
+          if(!s) return v;
+          return { ...v,
+            location_lat: s.lat, location_lng: s.lng,
+            current_charge_percent: Math.round(s.battery*10)/10,
+            status: s.status
+          };
+        });
+      },
+
+      start(){
+        if(this.timer) return;
+        this.enabled = true;
+        this.drawDepot(); this.drawHome();
+        this.timer = setInterval(()=> this.tick(), this.tickMs);
+        toast('模擬行駛已啟用');
+      },
+      stop(){
+        if(this.timer){ clearInterval(this.timer); this.timer=null; }
+        this.enabled=false;
+        toast('模擬行駛已關閉');
+      },
+
+      rand(min,max){ return min + Math.random()*(max-min); },
+      pickPoint(){ return { lat: this.rand(this.bounds.lat[0], this.bounds.lat[1]), lng: this.rand(this.bounds.lng[0], this.bounds.lng[1]) }; },
+      distKm(a,b){
+        const R=6371, toRad=(d)=>d*Math.PI/180;
+        const dlat=toRad(b.lat-a.lat), dlng=toRad(b.lng-a.lng);
+        const sa=Math.sin(dlat/2), sb=Math.sin(dlng/2);
+        return 2*R*Math.asin(Math.sqrt(sa*sa + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*sb*sb));
+      },
+      moveToward(s, target, km){
+        if(km<=0) return { done:true, moved:0 };
+        const d=this.distKm({lat:s.lat,lng:s.lng}, target);
+        if(d<1e-6) return { done:true, moved:0 };
+        const r=Math.min(1, km/d);
+        s.lat += (target.lat - s.lat)*r;
+        s.lng += (target.lng - s.lng)*r;
+        return { done: r>=1, moved: d*Math.min(r,1) };
+      },
+
+      maybeStartRide(s){
+        if(s.mode!=='roam' || s.status==='offline' || s.battery < this.lowPct) return;
+        if(Math.random() < 0.18){
+          s.mode='trip'; s.status='on_trip';
+          s.tripStart = { lat:s.lat, lng:s.lng };
+          s.target = this.pickPoint();
+        }
+      },
+
+      arriveTrip(s){
+        const km=this.distKm(s.tripStart, {lat:s.lat,lng:s.lng});
+        const dist = Math.max(0.3, km);
+        const fare = Math.round(65 + dist*30);
+        tripsCache.unshift({ trip_id:'sim-'+Math.random().toString(36).slice(2,7),
+          plate_number:s.plate, model:s.model, distance_km:dist, fare, status:'completed', requested_at:new Date().toISOString() });
+        if(tripsCache.length>80) tripsCache.pop();
+        const tb = $('#tblTrips tbody'); if(tb) paintTrips();
+      },
+
+      returnHome(s){ s.mode='ret'; s.status='on_trip'; s.target={...this.home}; },
+      returnDepot(s){ s.mode='ret'; s.status='on_trip'; s.target={...this.depot}; },
+
+      drawDepot(){
+        if(this.depotMarker) { map.removeLayer(this.depotMarker); this.depotMarker=null; }
+        this.depotMarker = L.marker([this.depot.lat, this.depot.lng], {
+          icon: L.divIcon({className:'', html:`<div title="充電站" style="font-size:18px">⚡</div>`})
+        }).addTo(map);
+      },
+      drawHome(){
+        if(this.homeMarker) { map.removeLayer(this.homeMarker); this.homeMarker=null; }
+        this.homeMarker = L.marker([this.home.lat, this.home.lng], {
+          icon: L.divIcon({className:'', html:`<div title="住處" style="font-size:18px">🏠</div>`})
+        }).addTo(map);
+      },
+
+      lowBattery(s){
+        if(!s.lowWarned){
+          toast(`⚠️ ${s.plate || ''} 電量過低，改返充電站`, false);
+          s.lowWarned=true;
+        }
+        this.returnDepot(s);
+      },
+
+      tick(){
+        if(!this.enabled) return;
+
+        const dt = this.tickMs/3600/1000; // 小時
+        this.state.forEach((s,id)=>{
+          if(s.status==='offline' || s.lat==null || s.lng==null) return;
+
+          if(s.mode==='home'){ return; }
+
+          if(s.mode==='charge'){
+            s.battery = Math.min(100, s.battery + this.changeByNoise(this.chargePerTick));
+            if(s.battery>=80){
+              s.mode='roam'; s.status='available'; s.target=null; s.lowWarned=false;
+            }
+            return;
+          }
+
+          if(s.battery <= this.lowPct && s.mode!=='charge'){
+            this.lowBattery(s);
+          }
+
+          if(!s.target){
+            s.target = (s.mode==='ret') ? (s.target||this.home) :
+                       (s.mode==='trip') ? this.pickPoint() : this.pickPoint();
+          }
+
+          const vkmh = (s.mode==='ret')? this.speed.ret : (s.mode==='trip'? this.speed.trip : this.speed.roam);
+          const stepKm = vkmh * dt;
+          const mv = this.moveToward(s, s.target, stepKm);
+          if(mv.moved>0) s.battery = Math.max(0, s.battery - mv.moved*this.drainPerKm);
+
+          if(mv.done){
+            if(s.mode==='trip'){
+              this.arriveTrip(s);
+              s.mode='roam'; s.status='available'; s.target=null;
+            }else if(s.mode==='ret'){
+              const toDepot = this.distKm(s.target, this.depot) < 0.15;
+              if(toDepot){ s.mode='charge'; s.status='charging'; s.target=null; }
+              else{ s.mode='home'; s.status='available'; s.target=null; }
+            }else{
+              s.target=null; this.maybeStartRide(s);
+            }
+          }else{
+            this.maybeStartRide(s);
+          }
+        });
+
+        allVehicles = allVehicles.map(v=>{
+          const s=this.state.get(v.vehicle_id); if(!s) return v;
+          return {...v, location_lat:s.lat, location_lng:s.lng, current_charge_percent:Math.round(s.battery*10)/10, status:s.status};
+        });
+        applyFilterAndPaint();
+      },
+
+      changeByNoise(x){ return x*(0.9 + Math.random()*0.2); }
+    };
+
+    /* ===== Vehicle Stream: BroadcastChannel ===== */
+const vehChan = ('BroadcastChannel' in window) ? new BroadcastChannel('im-veh-stream') : null;
+
+function applyLiveRow(row){
+  const id = row.id;
+  if (id == null || row.lat == null || row.lng == null) return;
+
+  // 更新 in-memory 資料（表格/KPI 可用）
+  const i = allVehicles.findIndex(v => v.vehicle_id === id);
+  if (i >= 0) {
+    allVehicles[i] = {
+      ...allVehicles[i],
+      location_lat: row.lat,
+      location_lng: row.lng,
+      status: row.status || allVehicles[i].status
+    };
+  }
+
+  // 地圖上：若已存在 marker 就做平滑移動；沒有就建一顆
+  let m = markerById.get(id);
+  if (m){
+    animateMarkerTo(m, row.lat, row.lng, 900);
+  }else{
+    m = L.marker([row.lat, row.lng], {
+      icon: L.divIcon({ className:'', html:'<div style="width:14px;height:14px;border-radius:50%;background:#60a5fa;border:2px solid var(--bg);box-shadow:0 0 0 2px rgba(0,0,0,.2)"></div>' })
+    });
+    markerById.set(id, m);
+    cluster.addLayer(m);
+  }
+}
+
+vehChan && (vehChan.onmessage = (e)=>{
+  const d = e.data || {};
+  if (Array.isArray(d.rows)) d.rows.forEach(applyLiveRow);
+  else applyLiveRow(d);
+  // 地圖/圖表的其他數據需要時再局部刷新
+});
+
+function publishVeh(){
+  if(!vehChan) return;
+  const rows = (allVehicles||[])
+    .filter(v => v.location_lat!=null && v.location_lng!=null)
+    .map(v => ({
+      id: v.vehicle_id,
+      lat: v.location_lat,
+      lng: v.location_lng,
+      status: v.status,
+      soc: v.current_charge_percent,
+      plate: v.plate_number,
+      model: v.model
+    }));
+  vehChan.postMessage({ t: Date.now(), rows });
+}
+    // 模擬控制（多處按鈕同步）
+    const simToggles = $$('.js-sim-toggle');
+    simToggles.forEach(cb=>{
+      cb.addEventListener('change', ()=>{
+        if(cb.checked){ sim.start(); } else { sim.stop(); }
+        simToggles.forEach(o=>{ if(o!==cb) o.checked = cb.checked; });
+        allVehicles = sim.snapshot(allVehicles); applyFilterAndPaint();
+      });
+    });
+    $$('.js-recall-all').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        if(!sim.enabled) { toast('請先開啟「模擬行駛」', false); return; }
+        sim.state.forEach(s=> sim.returnHome(s));
+        toast('已招回全部至住處 🏠');
+      });
+    });
+    $$('.js-set-depot').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const c = map.getCenter();
+        sim.depot = {lat:c.lat, lng:c.lng};
+        localStorage.setItem('im_depot', JSON.stringify(sim.depot));
+        sim.drawDepot();
+        toast('已將⚡充電站設為地圖中心');
+      });
+    });
+    $$('.js-set-home').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        const c = map.getCenter();
+        sim.home = {lat:c.lat, lng:c.lng};
+        localStorage.setItem('im_home', JSON.stringify(sim.home));
+        sim.drawHome();
+        toast('已將🏠住處設為地圖中心');
+      });
+    });
+    $('#spawnAtHomeToggle') && $('#spawnAtHomeToggle').addEventListener('change', (e)=>{
+      localStorage.setItem('im_spawn_at_home', e.target.checked? '1':'0');
+    });
+
+    // 單台招回/出勤
+    window.recallOne = (id)=>{
+      if(!sim.enabled){ toast('需先開啟模擬行駛', false); return; }
+      const s = sim.state.get(id); if(s){ sim.returnHome(s); toast(`已招回 #${id} 至住處`); }
+    };
+    window.dispatchOne = (id)=>{
+      if(!sim.enabled){ toast('需先開啟模擬行駛', false); return; }
+      const s = sim.state.get(id); if(s){ s.mode='roam'; s.status='available'; s.target=null; s.lowWarned=false; toast(`已讓 #${id} 出勤`); }
+    };
+
+    /* ===== 初始化 + 輪詢（Vehicles 1s、Trips 45s） ===== */
+    let liveTimer = null, tripTimer = null;
+
+    async function liveRefresh(){
+      const j = await safeJson('/owner/api/my_vehicles?t=' + Date.now());
+      if (j && !j._error){
+        const server = j.vehicles || [];
+        allVehicles = sim.enabled ? sim.snapshot(server) : server;
+        applyFilterAndPaint(); // 內含 KPI 更新與地圖繪製；表格僅在「車輛」頁顯示時重繪
+      }
+    }
+
+    (async () => {
+      sim.drawDepot(); sim.drawHome();
+      await loadVehicles();
+      await loadTrips();
+
+      liveRefresh();
+      liveTimer = setInterval(liveRefresh, 5000);
+      tripTimer = setInterval(loadTrips, 30000);
+
+      // 初始化時
+        if (!liveTimer) liveTimer = setInterval(liveRefresh, 100); // 5s 建議
+
+        // 只在回到前景時補刷一次；背景時不動計時器
+        document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) liveRefresh();
+        });
+    })();
+
+/* =========  Analytics / Charts  ========= */
+const charts = {};
+function createOrUpdateChart(key, type, data, options){
+  const ctx = document.getElementById(key);
+  if(!ctx) return;
+  const base = {
+    responsive:true,
+    maintainAspectRatio:false,     // 👈 重要
+    layout:{ padding:12 },
+    plugins:{
+      legend:{ labels:{ boxWidth:14, boxHeight:14 } }
+    },
+    scales:{ x:{ ticks:{ autoSkip:true, maxTicksLimit:12 } } }
+  };
+  const finalOpts = Object.assign({}, base, options||{});
+  if(charts[key]){ charts[key].data=data; charts[key].options=finalOpts; charts[key].update(); }
+  else{ charts[key] = new Chart(ctx, { type, data, options:finalOpts }); }
+}
+function fmtDate(d){ return d.toISOString().slice(0,10); }
+function parseWhen(s){
+  // 後端有時是 "YYYY-mm-dd HH:MM:SS"；保守轉換
+  if(!s) return null;
+  const t = s.replace('T',' ').slice(0,19).replace(/-/g,'/'); // iOS 也能解析
+  const d = new Date(t); return isNaN(d.getTime()) ? null : d;
+}
+/* --- 日期範圍預設：本月 --- */
+function setDefaultRangeThisMonth(){
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), 1);
+  const to   = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  $('#dFrom').value = fmtDate(from);
+  $('#dTo').value   = fmtDate(to);
+}
+function setRangeYTD(){
+  const now = new Date();
+  const from = new Date(now.getFullYear(), 0, 1);
+  $('#dFrom').value = fmtDate(from);
+  $('#dTo').value   = fmtDate(now);
+}
+$('#btnRangeThisMonth')?.addEventListener('click', ()=>{ setDefaultRangeThisMonth(); renderAnalytics(); });
+$('#btnRangeYTD')?.addEventListener('click', ()=>{ setRangeYTD(); renderAnalytics(); });
+$('#dFrom')?.addEventListener('change', renderAnalytics);
+$('#dTo')?.addEventListener('change', renderAnalytics);
+
+function inRange(d, from, to){
+  if(!d) return false;
+  const dd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return (!from || dd>=from) && (!to || dd<=to);
+}
+function getRange(){
+  const f = $('#dFrom')?.value ? new Date($('#dFrom').value) : null;
+  const t = $('#dTo')?.value ? new Date($('#dTo').value) : null;
+  return {from:f, to:t};
+}
+
+/* --- 由 tripsCache / allVehicles 產生圖表資料 --- */
+function renderAnalytics(){
+  // 1) 日期範圍過濾
+  const {from, to} = getRange();
+  const trips = (tripsCache||[]).filter(x=>{
+    const d = parseWhen(x.requested_at);
+    return inRange(d, from, to);
+  });
+
+  // 2) KPI：總訂單/營收
+  const total = trips.length;
+  const revenue = trips.reduce((a,b)=> a + (Number(b.fare)||0), 0);
+  $('#kTotalBookings') && ($('#kTotalBookings').textContent = total.toLocaleString());
+  $('#kTotalRevenue') && ($('#kTotalRevenue').textContent = '總營收' + Math.round(revenue).toLocaleString()+ '點');
+
+  // 3) 行程狀態圓餅
+  const statusCount = trips.reduce((m,t)=>{ m[t.status||'未知']=(m[t.status||'未知']||0)+1; return m; },{});
+  const statusLabels = Object.keys(statusCount);
+  const statusData   = Object.values(statusCount);
+  createOrUpdateChart('chartStatus','pie',{
+    labels: statusLabels,
+    datasets:[{ data: statusData }]
+  }, { plugins:{ legend:{ position:'right' } } });
+
+  // 4) 訂單量折線（依日）
+  const byDay = new Map();
+  trips.forEach(t=>{
+    const d = parseWhen(t.requested_at);
+    if(!d) return;
+    const k = fmtDate(d);
+    byDay.set(k, (byDay.get(k)||0)+1);
+  });
+  const volLabels = Array.from(byDay.keys()).sort();
+  const volData   = volLabels.map(k=>byDay.get(k));
+  createOrUpdateChart('chartVolume','line',{
+    labels: volLabels,
+    datasets:[{ label:'訂單數', data: volData, tension:.25, fill:true }]
+  }, { scales:{ x:{ ticks:{ autoSkip:true, maxTicksLimit:12 } } } });
+
+  // 5) 營收長條（依日）
+  const revByDay = new Map();
+  trips.forEach(t=>{
+    const d=parseWhen(t.requested_at); if(!d) return;
+    const k=fmtDate(d);
+    revByDay.set(k, (revByDay.get(k)||0) + (Number(t.fare)||0));
+  });
+  const revLabels = Array.from(revByDay.keys()).sort();
+  const revData   = revLabels.map(k=>Math.round(revByDay.get(k)));
+  createOrUpdateChart('chartRevenue','bar',{
+    labels: revLabels,
+    datasets:[{ label:'點數', data: revData }]
+  }, { scales:{ y:{ ticks:{ callback:v=>'點數： '+v } } } });
+
+  // 6) Top 5 車輛（營收）
+  const byVeh = new Map();
+  trips.forEach(t=>{
+    const name = (t.plate_number||'') + (t.model? ' · '+t.model : '');
+    byVeh.set(name, (byVeh.get(name)||0) + (Number(t.fare)||0));
+  });
+  const top = Array.from(byVeh.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  createOrUpdateChart('chartTopVehicles','bar',{
+    labels: top.map(x=>x[0]),
+    datasets:[{ label:'點數', data: top.map(x=>Math.round(x[1])) }]
+  }, { indexAxis:'y', scales:{ x:{ ticks:{ callback:v=>'點數：'+v } } } });
+
+  // 7) 車輛狀態（即時）甜甜圈
+  const vStat = allVehicles.reduce((m,v)=>{ m[v.status||'unknown']=(m[v.status||'unknown']||0)+1; return m; },{});
+  createOrUpdateChart('chartVehStatus','doughnut',{
+    labels:Object.keys(vStat),
+    datasets:[{ data:Object.values(vStat) }]
+  }, { plugins:{ legend:{ position:'right' } } });
+
+  // 8) 電量分布（即時）— 10% 為一箱
+  const buckets = new Array(10).fill(0);
+  allVehicles.forEach(v=>{
+    const soc = Number(v.current_charge_percent);
+    if(isNaN(soc)) return;
+    const idx = Math.min(9, Math.max(0, Math.floor(soc/10)));
+    buckets[idx] += 1;
+  });
+  const bLabels = buckets.map((_,i)=> (i*10)+'%~'+((i+1)*10-1)+'%');
+  createOrUpdateChart('chartBattery','bar',{
+    labels:bLabels, datasets:[{ label:'車輛數', data:buckets }]
+  }, {});
+}
+
+/* 讓圖表跟著資料即時刷新 */
+function initAnalyticsRangeOnce(){
+  if(!$('#dFrom') || !$('#dTo')) return;
+  if(!$('#dFrom').value || !$('#dTo').value) setDefaultRangeThisMonth();
+}
+const _oldLoadTrips = loadTrips;
+loadTrips = async function(){
+  await _oldLoadTrips.apply(this, arguments);
+  initAnalyticsRangeOnce(); renderAnalytics();
+};
+const _oldLiveRefresh = liveRefresh;
+liveRefresh = async function(){
+  await _oldLiveRefresh.apply(this, arguments);
+  renderAnalytics();
+};
+  </script>
+</body>
+</html>

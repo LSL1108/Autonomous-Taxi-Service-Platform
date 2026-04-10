@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理員登入｜Autonomous Taxi</title>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#111827; --muted:#94a3b8; --text:#e5e7eb;
+      --accent:#22c55e; --accent-2:#16a34a; --danger:#ef4444;
+      --input:#1f2937; --ring:#334155;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; display:grid; place-items:center;
+      background: radial-gradient(1200px 600px at 70% 10%, #0b1225 20%, var(--bg)),
+                  radial-gradient(900px 500px at 10% 80%, #0a1221 10%, var(--bg));
+      color:var(--text); font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Heiti TC", sans-serif;
+    }
+    .card{
+      width:min(420px, 92vw); background:var(--card); border:1px solid #1f2937;
+      border-radius:18px; padding:28px; box-shadow:0 10px 30px rgba(0,0,0,.35);
+      backdrop-filter: blur(6px);
+    }
+    h1{margin:0 0 6px; font-size:22px}
+    .sub{margin:0 0 18px; color:var(--muted); font-size:14px}
+    label{display:block; font-size:13px; color:#cbd5e1; margin:14px 0 8px}
+    input[type="email"],input[type="password"]{
+      width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--ring);
+      background:var(--input); color:var(--text); outline:none; transition:.15s border-color, .15s box-shadow;
+    }
+    input:focus{border-color:#60a5fa; box-shadow:0 0 0 4px rgba(96,165,250,.15)}
+    .row{display:flex; gap:10px; align-items:center; margin-top:10px}
+    .btn{
+      width:100%; padding:12px 14px; border:0; border-radius:12px; cursor:pointer;
+      background:linear-gradient(90deg, var(--accent), var(--accent-2)); color:white; font-weight:600;
+      transition:transform .06s ease, filter .2s ease;
+    }
+    .btn:active{transform:translateY(1px)}
+    .mutelink{display:inline-block; margin-top:12px; color:var(--muted); text-decoration:none}
+    .mutelink:hover{color:#cbd5e1}
+    .err{background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:14px}
+    .top-brand{display:flex; align-items:center; gap:10px; margin-bottom:6px}
+    .logo{
+      width:36px; height:36px; border-radius:10px; display:grid; place-items:center;
+      background:conic-gradient(from 210deg at 50% 50%, #22c55e, #3b82f6, #06b6d4);
+      color:white; font-weight:900; letter-spacing:.5px; box-shadow:0 6px 18px rgba(34,197,94,.25);
+    }
+    .pw-toggle{cursor:pointer; user-select:none; font-size:12px; color:#9ca3af}
+    .pw-toggle:hover{color:#cbd5e1}
+    footer{margin-top:18px; text-align:center; color:#94a3b8; font-size:12px}
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-label="Admin Login">
+    <div class="top-brand">
+      <div class="logo">AT</div>
+      <div>
+        <h1>管理員登入</h1>
+        <p class="sub">請使用您的管理員帳號登入後台</p>
+      </div>
+    </div>
+
+    {% if error %}
+      <div class="err" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('admin_login') }}" autocomplete="on" novalidate>
+      {# 若從保護頁跳轉而來，保留 next（目前後端未使用也不影響） #}
+      <input type="hidden" name="next" value="{{ request.args.get('next','') }}">
+
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" inputmode="email" required
+             placeholder="admin@example.com" value="{{ request.form.get('email','') }}">
+
+      <label for="password">密碼 <span id="toggler" class="pw-toggle">(顯示)</span></label>
+      <input id="password" name="password" type="password" required placeholder="••••••••">
+
+      <div class="row" style="margin-top:18px">
+        <button class="btn" type="submit">登入</button>
+      </div>
+
+      <a class="mutelink" href="{{ url_for('login') }}">回到一般使用者 / 車主登入</a>
+    </form>
+
+    <footer>© {{  (namespace().year if false else '')  }}Autonomous Taxi</footer>
+  </main>
+
+  <script>
+    // 小工具：切換密碼可見
+    const pw = document.getElementById('password');
+    const tg = document.getElementById('toggler');
+    tg.addEventListener('click', () => {
+      const show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      tg.textContent = show ? '(隱藏)' : '(顯示)';
+      pw.focus();
+    });
+  </script>
+</body>
+</html>

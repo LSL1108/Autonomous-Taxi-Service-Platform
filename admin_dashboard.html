@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>管理員後台｜Autonomous Taxi</title>
+  <style>
+    :root{
+      --bg:#0b1020; --bg2:#0f172a; --panel:#0b1221; --card:#0f1425; --ring:#1f2937; --muted:#94a3b8; --text:#e5e7eb;
+      --ok:#22c55e; --ok2:#16a34a; --warn:#f59e0b; --bad:#ef4444; --on:#3b82f6; --grad: conic-gradient(from 210deg,#22c55e,#3b82f6,#06b6d4,#22c55e);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--text); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans TC","PingFang TC","Heiti TC",sans-serif;
+      background:
+        radial-gradient(1200px 600px at 70% 10%, #0b1225 20%, transparent 60%),
+        linear-gradient(180deg,var(--bg),var(--bg2) 40%, #0a1224 100%);
+      letter-spacing:.2px;
+    }
+    header{
+      position:sticky; top:0; z-index:30; backdrop-filter:saturate(1.2) blur(10px);
+      background:linear-gradient(180deg,rgba(11,18,33,.85),rgba(11,18,33,.55));
+      border-bottom:1px solid rgba(148,163,184,.12);
+      display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 20px;
+    }
+    .brand{display:flex; align-items:center; gap:12px}
+    .logo{width:36px; height:36px; border-radius:12px; display:grid;place-items:center;background:var(--grad); color:#fff; font-weight:900; box-shadow:0 6px 18px rgba(34,197,94,.25)}
+    .brand .title{font-weight:800; font-size:16px}
+    .brand .welcome{color:#9aa6b2; font-size:12px}
+    .wrap{padding:24px; max-width:1280px; margin:0 auto}
+    .grid{display:grid; gap:16px}
+
+    .card{
+      position:relative; border-radius:16px; padding:16px; isolation:isolate;
+      background:linear-gradient(180deg, rgba(26,35,57,.9), rgba(17,24,39,.88));
+      border:1px solid rgba(148,163,184,.14);
+      box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03);
+      transition:.2s transform, .2s box-shadow;
+    }
+    .card:hover{transform:translateY(-1px); box-shadow:0 16px 34px rgba(0,0,0,.38)}
+    .card h3{margin:0 0 8px; font-size:13px; color:#cbd5e1; font-weight:700; letter-spacing:.3px}
+    .row{display:flex; align-items:center; gap:10px}
+    .btn{border:0; border-radius:10px; padding:8px 12px; background:linear-gradient(90deg,var(--on),#0ea5e9); color:#fff; cursor:pointer; font-weight:800; letter-spacing:.2px; box-shadow:0 8px 22px rgba(14,165,233,.25)}
+    .btn.small{padding:6px 10px; font-size:12px}
+    .btn.ghost{background:transparent; border:1px solid #334155; color:#cbd5e1; box-shadow:none}
+    .btn.danger{background:linear-gradient(90deg,#ef4444,#b91c1c)}
+    select,input{background:#0b1221; color:var(--text); border:1px solid var(--ring); border-radius:10px; padding:8px 10px; outline:none}
+    select:focus,input:focus{border-color:#60a5fa; box-shadow:0 0 0 4px rgba(96,165,250,.15)}
+    .val{font-size:28px; font-weight:900; letter-spacing:.4px}
+    .unit{margin-left:6px; color:#a9b4c0; font-weight:700; font-size:14px}
+    .val.loading{color:transparent; position:relative}
+    .val.loading::after{content:""; display:block; height:14px; border-radius:999px; background:linear-gradient(90deg,#182136,#1e293b,#182136); animation:skeleton 1s linear infinite}
+    @keyframes skeleton{0%{background-position:-120px 0}100%{background-position:120px 0}}
+    .mini-chart{display:flex; gap:7px; align-items:flex-end; height:70px; margin-top:12px}
+    .bar{flex:1; min-width:6px; border-radius:6px; background:linear-gradient(180deg,#3b82f6,#0ea5e9)}
+
+    /* Sticky 分段導覽 */
+    .tabs{
+      position:sticky; top:64px; z-index:25; display:flex; gap:8px; flex-wrap:wrap; padding:8px 0 4px;
+      background:linear-gradient(180deg,rgba(11,18,33,.85),rgba(11,18,33,0)); backdrop-filter:blur(6px)
+    }
+    .tab{padding:8px 12px; border-radius:999px; border:1px solid #2b3445; color:#cbd5e1; cursor:pointer; font-weight:700}
+    .tab[aria-current="true"]{background:#1e293b; color:#e5e7eb; border-color:#445069}
+    .section{scroll-margin-top:110px}
+
+    /* 表格（桌機） */
+    .t-head,.t-row{display:grid; gap:8px}
+    .t-head{padding:10px 12px; color:#aeb8c7; font-weight:700; border-bottom:1px solid var(--ring); position:sticky; top:110px; background:linear-gradient(180deg,rgba(17,24,39,.95),rgba(17,24,39,.85)); z-index:1}
+    .t-row{padding:10px 12px; border-bottom:1px dashed #1f2937; align-items:center}
+    .t-row:nth-child(even){background:linear-gradient(180deg, rgba(11,18,33,.35), transparent)}
+    .t-row:hover{background:#0b1221}
+    .badge{padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid #334155; color:#cbd5e1; background:#0b1221}
+    .badge.available{border-color:#14532d; color:#86efac; background:rgba(34,197,94,.08)}
+    .badge.on_trip{border-color:#1e3a8a; color:#93c5fd; background:rgba(59,130,246,.08)}
+    .badge.charging{border-color:#92400e; color:#fcd34d; background:rgba(245,158,11,.1)}
+    .badge.offline{border-color:#3f3f46; color:#a1a1aa; background:rgba(161,161,170,.08)}
+    .chip{display:inline-block;padding:2px 8px;border-radius:8px;font-weight:800;font-size:12px}
+    .chip.ok{background:rgba(34,197,94,.14);color:#86efac;border:1px solid rgba(34,197,94,.35)}
+    .chip.warn{background:rgba(245,158,11,.12);color:#facc15;border:1px solid rgba(245,158,11,.35)}
+    .chip.bad{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
+    .chip.mute{background:rgba(148,163,184,.12);color:#e5e7eb;border:1px solid rgba(148,163,184,.25)}
+    .coord{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;opacity:.95}
+    .clip{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:260px}
+    .empty{padding:18px; color:#9aa6b2}
+
+    /* 表格欄位配置 */
+    .cols-vehicle{grid-template-columns: 110px 140px 110px 1fr 100px 110px 170px}
+    .cols-refund {grid-template-columns: 80px 90px 1fr 1fr 120px 1.2fr 110px 160px}
+    .cols-trip   {grid-template-columns: 80px 1.1fr 1fr 110px 130px 150px 160px}
+    .cols-user   {grid-template-columns: 1.2fr 130px 1.2fr 110px 130px}
+    .cols-owner  {grid-template-columns: 1.2fr 130px 1.2fr 110px 120px}
+
+    /* 窄螢幕：自動縮排卡片 */
+    @media (max-width: 1024px){
+      .t-head{display:none}
+      .t-row{grid-template-columns:1fr 1fr; gap:10px 14px; border:1px solid rgba(148,163,184,.16); border-radius:12px; background:linear-gradient(180deg,rgba(12,18,33,.55),rgba(12,18,33,.35)); box-shadow:0 8px 22px rgba(0,0,0,.22); margin-bottom:10px}
+      .t-row > div{display:flex; gap:8px; min-width:0}
+      .t-row > div::before{content:attr(data-label); flex:0 0 72px; color:#9aa6b2; font-size:12px; font-weight:700; opacity:.9}
+      .t-row .full{grid-column:1 / -1}
+    }
+
+    /* Modal / Toast */
+    .modal{position:fixed; inset:0; background:rgba(0,0,0,.5); display:grid; place-items:center; z-index:40}
+    .modal.hidden{display:none}
+    .modal-box{width:min(560px,90vw); background:var(--card); border:1px solid var(--ring); border-radius:16px; padding:16px; box-shadow:0 12px 36px rgba(0,0,0,.45)}
+    .kv{display:grid; grid-template-columns: 120px 1fr; gap:10px; padding:8px 0; border-bottom:1px dashed #1f2937}
+    #toast{position:fixed; left:50%; transform:translateX(-50%); bottom:18px; padding:10px 14px; border-radius:999px; background:#0b1221; color:#e5e7eb; border:1px solid #334155; opacity:0; transition:.2s; box-shadow:0 10px 24px rgba(0,0,0,.35)}
+    #toast.show{opacity:1}
+    #toast.err{background:#7f1d1d; border-color:#ef4444; color:#fecaca}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">AT</div>
+      <div>
+        <div class="title">管理員後台</div>
+        <div class="welcome">Welcome, {{ session.get('admin_name', 'Admin') }}</div>
+      </div>
+    </div>
+    <a class="btn ghost" href="{{ url_for('admin_logout') }}">登出</a>
+  </header>
+
+  <main class="wrap grid">
+    <!-- KPI -->
+    <section class="grid" style="grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px">
+      <div class="card"><h3>總客戶（Users）</h3><div id="statUsers" class="val loading">—</div></div>
+      <div class="card"><h3>總車主（Owners）</h3><div id="statOwners" class="val loading">—</div></div>
+      <div class="card"><h3>總訂單量（Trips）</h3><div id="statOrders" class="val loading">—</div></div>
+      <div class="card"><h3>總車輛（Vehicles）</h3><div id="statVehicles" class="val loading">—</div></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h3 style="margin:0">總收益（Revenue）</h3>
+          <select id="revRange"><option value="day">今日</option><option value="month" selected>本月</option><option value="year">今年</option><option value="all">全部</option></select>
+        </div>
+        <div class="row" style="align-items:baseline;gap:6px"><div id="statRevenue" class="val loading">—</div><span class="unit">點</span></div>
+        <div id="revChart" class="mini-chart"></div>
+      </div>
+    </section>
+
+    <!-- Sticky tabs -->
+    <nav class="tabs">
+      <button class="tab" data-target="#vehicles" aria-current="true">車輛清單</button>
+      <button class="tab" data-target="#refunds">退款申請</button>
+      <button class="tab" data-target="#trips">訂單</button>
+      <button class="tab" data-target="#users">客戶</button>
+      <button class="tab" data-target="#owners">車主</button>
+      <button class="tab" data-target="#revenue">收益明細</button>
+    </nav>
+
+    <!-- 車輛清單 -->
+    <section id="vehicles" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">車輛清單</h3>
+        <div class="row">
+          <input id="vehicleSearch" placeholder="搜尋車牌 / 車主 / 車型…">
+          <button class="btn" onclick="loadVehicles()">搜尋</button>
+        </div>
+      </div>
+      <div id="vehicleTable" class="table">
+        <div class="t-head cols-vehicle">
+          <div>車牌</div><div>車型</div><div>狀態</div><div>車主</div><div>電量%</div><div>評分</div><div>位置</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+
+    <!-- 退款申請 -->
+    <section id="refunds" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">退款申請</h3>
+        <select id="refundFilter">
+          <option value="pending" selected>待處理</option><option value="approved">已退款</option>
+          <option value="rejected">已拒絕</option><option value="on_hold">暫緩</option><option value="all">全部</option>
+        </select>
+      </div>
+      <div id="refundTable" class="table">
+        <div class="t-head cols-refund">
+          <div>ID</div><div>行程</div><div>用戶</div><div>車主</div><div>金額</div><div>原因</div><div>狀態</div><div>操作</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+
+    <!-- 訂單 -->
+    <section id="trips" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">訂單</h3>
+        <div class="row">
+          <select id="tripStatus">
+            <option value="all" selected>全部狀態</option>
+            <option value="ongoing">進行中</option>
+            <option value="completed">已完成</option>
+            <option value="cancelled">已取消</option>
+          </select>
+          <input id="tripSearch" placeholder="搜尋用戶 / 車牌…">
+          <button class="btn" onclick="loadTrips()">搜尋</button>
+        </div>
+      </div>
+      <div id="tripTable" class="table">
+        <div class="t-head cols-trip">
+          <div>ID</div><div>用戶</div><div>車主 / 車牌</div><div>狀態</div><div>付費</div><div>請求時間</div><div>完成時間</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+
+    <!-- 客戶 -->
+    <section id="users" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">客戶</h3>
+        <div class="row">
+          <input id="userSearch" placeholder="搜尋姓名 / 電話 / 信箱…">
+          <button class="btn" onclick="loadUsers()">搜尋</button>
+        </div>
+      </div>
+      <div id="userTable" class="table">
+        <div class="t-head cols-user">
+          <div>姓名</div><div>電話</div><div>Email</div><div>行程數</div><div>建立時間</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+
+    <!-- 車主 -->
+    <section id="owners" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">車主</h3>
+        <div class="row">
+          <input id="ownerSearch" placeholder="搜尋姓名 / 電話 / 信箱…">
+          <button class="btn" onclick="loadOwners()">搜尋</button>
+        </div>
+      </div>
+      <div id="ownerTable" class="table">
+        <div class="t-head cols-owner">
+          <div>姓名</div><div>電話</div><div>Email</div><div>車輛數</div><div>加入時間</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+
+    <!-- 收益明細 -->
+    <section id="revenue" class="section card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h3 style="margin:0">收益明細</h3>
+        <div class="row">
+          <select id="revDetailRange">
+            <option value="day" selected>日</option><option value="month">月</option><option value="year">年</option>
+          </select>
+          <button class="btn" onclick="loadRevenueDetail()">更新</button>
+        </div>
+      </div>
+      <div id="revDetailChart" class="mini-chart" style="height:100px"></div>
+      <div id="revDetailTable" class="table" style="margin-top:8px">
+        <div class="t-head" style="grid-template-columns:160px 1fr">
+          <div>區間</div><div>點數合計</div>
+        </div>
+        <div class="empty">載入中…</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 共用 Modal / Toast -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px">
+        <strong>詳情</strong>
+        <button class="btn ghost small" onclick="byId('modal').classList.add('hidden')">關閉</button>
+      </div>
+      <div class="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+  <script>
+    // ===== 基礎工具 =====
+    function byId(id){return document.getElementById(id)}
+    function esc(s){return String(s ?? '').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+    function jsonForAttr(obj){return JSON.stringify(obj).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/'/g,'&#39;')}
+    function toast(msg, err=false){const t=byId('toast'); t.textContent=msg; t.className='show'+(err?' err':''); setTimeout(()=>t.className='',1800)}
+    // 乾淨轉數字：去掉逗號、單位等，轉不出就回傳預設值
+function N(x, def = 0){
+  if (x === null || x === undefined) return def;
+  if (typeof x === 'number') return Number.isFinite(x) ? x : def;
+  const n = Number(String(x).replace(/[^\d.-]/g, '')); // 去符號/逗號/空白
+  return Number.isFinite(n) ? n : def;
+}
+
+function countUp(id, to){
+  const el = byId(id); if(!el) return;
+  el.classList.remove('loading');
+  to = N(to, 0);
+  if (!Number.isFinite(to)){ el.textContent = '0'; return; }
+
+  const from = 0, dur = 500, st = performance.now();
+  function tick(now){
+    const p = Math.min(1, (now - st) / dur);
+    const val = Math.round(from + (to - from) * p);
+    el.textContent = Number.isFinite(val) ? val.toLocaleString() : '0';
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick); // ← 重要：不要直接呼叫 tick()
+}
+    async function fetchJSON(url, opts = {}) {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', ...(opts.headers || {}) },
+    ...opts
+  });
+
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    const txt = await res.text();
+    throw new Error(`非 JSON (${res.status})：${txt.slice(0,100)}`);
+  }
+
+  const j = await res.json();
+  if (!res.ok || j.success === false) {
+    throw new Error(j.error || j.message || res.statusText);
+  }
+  return j;
+}
+
+    // ===== KPI / 總覽 =====
+async function loadOverview(){
+  ['statUsers','statOwners','statOrders','statVehicles','statRevenue']
+    .forEach(id=>byId(id)?.classList.add('loading'));
+
+  const range = byId('revRange').value;
+
+  try {
+    const [ov, kpis] = await Promise.all([
+      fetchJSON(`/admin/api/overview?range=${encodeURIComponent(range)}`),
+      fetchJSON(`/admin/api/kpis`)
+    ]);
+
+    const pick = (...keys) => {
+      for (const k of keys) if (kpis[k] != null) return kpis[k];
+      for (const k of keys) if (ov[k]   != null) return ov[k];
+      return 0;
+    };
+
+    // 四個總數（任一來源有值都吃得到）
+    countUp('statUsers',    pick('users','total_users'));
+    countUp('statOwners',   pick('owners','total_owners'));
+    countUp('statOrders',   pick('orders','trips','total_orders'));
+    countUp('statVehicles', pick('vehicles','total_vehicles'));
+
+    // 營收：維持顯示「點數」的版本
+    const revPoints = ov.revenue_points ?? ov.revenue ?? ov.revenue_total_points ?? 0;
+    countUp('statRevenue', revPoints);
+    renderBars('revChart', ov.revenue_series || []);
+  } catch (e) {
+    toast('載入總覽失敗：' + (e.message || e), true);
+  } finally {
+    ['statUsers','statOwners','statOrders','statVehicles','statRevenue']
+      .forEach(id=>byId(id)?.classList.remove('loading'));
+  }
+}
+
+function renderBars(elId, series){
+  const el = byId(elId); el.innerHTML='';
+  const values = series.map(s => N(s.value));
+  const max = Math.max(1, ...values);
+  series.forEach((s,i)=>{
+    const d = document.createElement('div');
+    d.className = 'bar';
+    d.style.height = (values[i]/max*100) + '%';
+    d.title = `${s.label}: ${values[i].toLocaleString()} 點`;
+    el.appendChild(d);
+  });
+}
+
+    // ===== 車輛 =====
+    async function loadVehicles(){
+      const q = byId('vehicleSearch').value.trim();
+      const j = await fetchJSON(q?`/admin/api/vehicles?search=${encodeURIComponent(q)}`:'/admin/api/vehicles');
+      const t = byId('vehicleTable');
+      const chip = v => v==null?'-':`<span class="chip ${v>=60?'ok':v>=30?'warn':'bad'}">${Number(v)}%</span>`;
+      const rating = (r,c)=> r==null?'-':`<span class="chip mute">${Number(r).toFixed(1)}</span><span class="clip" style="opacity:.7">（${c||0}）</span>`;
+      const coord = (lat,lng)=> (lat!=null&&lng!=null)? `<span class="coord">${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)}</span>`:'-';
+      t.innerHTML = `
+        <div class="t-head cols-vehicle"><div>車牌</div><div>車型</div><div>狀態</div><div>車主</div><div>電量%</div><div>評分</div><div>位置</div></div>` +
+        (j.vehicles?.length? j.vehicles.map(v=>`
+          <button class="t-row cols-vehicle" onclick='openVehicle(${jsonForAttr(v)})'>
+            <div data-label="車牌">${esc(v.plate_number||'')}</div>
+            <div data-label="車型">${esc(v.model||'-')}</div>
+            <div data-label="狀態"><span class="badge ${esc(v.status)}">${esc(v.status)}</span></div>
+            <div data-label="車主">${esc(v.owner_name||'-')}</div>
+            <div data-label="電量%">${chip(v.current_charge_percent)}</div>
+            <div data-label="評分">${rating(v.avg_rating, v.review_count)}</div>
+            <div data-label="位置">${coord(v.location_lat, v.location_lng)}</div>
+          </button>`).join('') : `<div class="empty">尚無車輛</div>`);
+    }
+    function openVehicle(v){
+      const mb = document.querySelector('.modal-body');
+      mb.innerHTML = `
+        <div class="kv"><span>車牌</span><b>${esc(v.plate_number||'')}</b></div>
+        <div class="kv"><span>車型</span><b>${esc(v.model||'-')}</b></div>
+        <div class="kv"><span>狀態</span><b class="badge ${esc(v.status)}">${esc(v.status)}</b></div>
+        <div class="kv"><span>車主</span><b>${esc(v.owner_name||'-')}${v.owner_phone?`（${esc(v.owner_phone)}）`:''}</b></div>
+        <div class="kv"><span>Email</span><b>${esc(v.owner_email||'-')}</b></div>
+        <div class="kv"><span>電池</span><b>${v.battery_capacity_kWh ?? '-'} kWh · ${v.current_charge_percent ?? '-'}%</b></div>
+        <div class="kv"><span>評價</span><b>${v.avg_rating ?? '-'} 分 / ${v.review_count||0} 則</b></div>
+        <div class="kv"><span>座標</span><b>${(v.location_lat!=null&&v.location_lng!=null)? (v.location_lat+', '+v.location_lng): '-'}</b></div>`;
+      byId('modal').classList.remove('hidden');
+    }
+
+    // ===== 退款 =====
+    async function loadRefunds(){
+      const s = byId('refundFilter').value;
+      const j = await fetchJSON(`/admin/api/refund_requests?status=${encodeURIComponent(s)}`);
+      const t = byId('refundTable');
+      const fmtAmt = x => {
+        const pts = Number(x.requested_refund_points ?? x.approved_refund_points ?? 0);
+        const twd = Number(x.requested_refund_twd   ?? x.approved_refund_twd   ?? 0);
+        return pts ? `${pts} 點` : `NT$ ${twd.toLocaleString()}`;
+      }
+      t.innerHTML = `
+        <div class="t-head cols-refund"><div>ID</div><div>行程</div><div>用戶</div><div>車主</div><div>金額</div><div>原因</div><div>狀態</div><div>操作</div></div>` +
+        (j.items?.length? j.items.map(x=>`
+          <div class="t-row cols-refund">
+            <div data-label="ID">#${x.refund_request_id}</div>
+            <div data-label="行程">#${x.trip_id}</div>
+            <div data-label="用戶">${esc(x.user_name||'')}（${esc(x.user_phone||'')}）</div>
+            <div data-label="車主">${esc(x.owner_name||'')}</div>
+            <div data-label="金額">${fmtAmt(x)}</div>
+            <div class="clip full" data-label="原因" title="${esc(x.reason||'')}">${esc(x.reason||'')}</div>
+            <div data-label="狀態"><span class="badge ${esc(x.status)}">${esc(x.status)}</span></div>
+            <div data-label="操作" class="row">
+              ${x.status==='pending'
+                ? `<button class="btn small" onclick="decideRefund(${x.refund_request_id}, 'approve')">退款</button>
+                   <button class="btn ghost small" onclick="decideRefund(${x.refund_request_id}, 'hold')">暫緩</button>
+                   <button class="btn danger small" onclick="decideRefund(${x.refund_request_id}, 'reject')">拒絕</button>`
+                : `-`}
+            </div>
+          </div>`).join('') : `<div class="empty">目前沒有符合條件的申請</div>`);
+    }
+    async function decideRefund(id, action){
+      if(!confirm(`確定要將申請 #${id} 設為「${action}」嗎？`)) return;
+      try{
+        await fetchJSON(`/admin/api/refund_requests/${id}/decision`, { method:'POST', body: JSON.stringify({ action }) });
+        toast('已更新退款申請 #' + id); loadRefunds(); loadOverview();
+      }catch(e){ toast('操作失敗：' + e.message, true); }
+    }
+
+    // ===== 訂單 =====
+    async function loadTrips(){
+      const q = byId('tripSearch').value.trim(); const s = byId('tripStatus').value;
+      const url = new URL('/admin/api/trips', location.origin);
+      if(q) url.searchParams.set('search', q); if(s && s!=='all') url.searchParams.set('status', s);
+      let j={items:[]}; try{ j = await fetchJSON(url.toString()) }catch{ /* 如果你還沒做 API 就先空資料 */ }
+      const t = byId('tripTable');
+      const paid = x => (x.paid_amount ? `${Number(x.paid_amount).toLocaleString()} 點` : (x.fare ? `NT$ ${Number(x.fare).toLocaleString()}` : '-'));
+      t.innerHTML = `
+        <div class="t-head cols-trip"><div>ID</div><div>用戶</div><div>車主 / 車牌</div><div>狀態</div><div>付費</div><div>請求時間</div><div>完成時間</div></div>` +
+        (j.items?.length? j.items.map(x=>`
+          <div class="t-row cols-trip">
+            <div data-label="ID">#${x.trip_id}</div>
+            <div data-label="用戶">${esc(x.user_name||'-')}（${esc(x.user_phone||'')}）</div>
+            <div data-label="車主 / 車牌">${esc(x.owner_name||'-')} / ${esc(x.plate_number||'-')}</div>
+            <div data-label="狀態"><span class="badge ${esc(x.status)}">${esc(x.status)}</span></div>
+            <div data-label="付費">${paid(x)}</div>
+            <div data-label="請求時間">${esc(x.requested_at||'-')}</div>
+            <div data-label="完成時間">${esc(x.dropped_off_at||'-')}</div>
+          </div>`).join('') : `<div class="empty">沒有找到訂單</div>`);
+    }
+
+    // ===== 客戶 / 車主 =====
+    async function loadUsers(){
+      const q = byId('userSearch').value.trim();
+      let j={items:[]}; try{ j = await fetchJSON(q?`/admin/api/users?search=${encodeURIComponent(q)}`:'/admin/api/users') }catch{}
+      const t = byId('userTable');
+      t.innerHTML = `
+        <div class="t-head cols-user"><div>姓名</div><div>電話</div><div>Email</div><div>行程數</div><div>建立時間</div></div>` +
+        (j.items?.length? j.items.map(u=>`
+          <div class="t-row cols-user">
+            <div data-label="姓名">${esc(u.name||'-')}</div>
+            <div data-label="電話">${esc(u.phone||'-')}</div>
+            <div data-label="Email">${esc(u.email||'-')}</div>
+            <div data-label="行程數">${Number(u.trip_count||0).toLocaleString()}</div>
+            <div data-label="建立時間">${esc(u.created_at||'-')}</div>
+          </div>`).join('') : `<div class="empty">沒有客戶資料</div>`);
+    }
+    async function loadOwners(){
+      const q = byId('ownerSearch').value.trim();
+      let j={items:[]}; try{ j = await fetchJSON(q?`/admin/api/owners?search=${encodeURIComponent(q)}`:'/admin/api/owners') }catch{}
+      const t = byId('ownerTable');
+      t.innerHTML = `
+        <div class="t-head cols-owner"><div>姓名</div><div>電話</div><div>Email</div><div>車輛數</div><div>加入時間</div></div>` +
+        (j.items?.length? j.items.map(o=>`
+          <div class="t-row cols-owner">
+            <div data-label="姓名">${esc(o.name||'-')}</div>
+            <div data-label="電話">${esc(o.phone||'-')}</div>
+            <div data-label="Email">${esc(o.email||'-')}</div>
+            <div data-label="車輛數">${Number(o.vehicle_count||0).toLocaleString()}</div>
+            <div data-label="加入時間">${esc(o.registered_at||'-')}</div>
+          </div>`).join('') : `<div class="empty">沒有車主資料</div>`);
+    }
+
+    // ===== 收益明細 =====
+    async function loadRevenueDetail(){
+      const mode = byId('revDetailRange').value; // day / month / year
+      let j={series:[]}; try{ j = await fetchJSON(`/admin/api/overview?range=${encodeURIComponent(mode)}`) }catch{}
+      renderBars('revDetailChart', j.revenue_series||[]);
+      const t = byId('revDetailTable');
+      t.innerHTML = `
+        <div class="t-head" style="grid-template-columns:160px 1fr"><div>區間</div><div>點數合計</div></div>` +
+        ((j.revenue_series||[]).map(s=>`
+          <div class="t-row" style="grid-template-columns:160px 1fr">
+            <div data-label="區間">${esc(s.label||'-')}</div>
+            <div data-label="點數合計">${Number(s.value||0).toLocaleString()}</div>
+          </div>`).join('') || `<div class="empty">沒有資料</div>`);
+    }
+
+    // ===== Tabs 捲動 & 初始化 =====
+    document.querySelectorAll('.tab').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        document.querySelectorAll('.tab').forEach(x=>x.removeAttribute('aria-current'));
+        b.setAttribute('aria-current','true');
+        const target = document.querySelector(b.dataset.target); if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
+      })
+    });
+    byId('revRange').addEventListener('change', loadOverview);
+    byId('refundFilter').addEventListener('change', loadRefunds);
+
+    // 首次載入
+    loadOverview(); loadVehicles(); loadRefunds(); loadTrips(); loadUsers(); loadOwners(); loadRevenueDetail();
+  </script>
+</body>
+</html>

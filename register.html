@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Create Account · InMotion</title>
+  <style>
+    :root{
+      --bg-blur: 18px;
+      --card-bg: rgba(12,15,20,.55);
+      --text: #fff;
+      --muted: #cbd5e1;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --radius: 16px;
+      --shadow: 0 12px 40px rgba(0,0,0,.35);
+      --focus: 0 0 0 3px rgba(34, 197, 94, .35);
+    }
+    *{ box-sizing:border-box; margin:0; padding:0; font-family:ui-sans-serif,system-ui,Segoe UI,Arial }
+    html,body{ height:100% }
+    body{
+      color:var(--text);
+      background:#0b0f14 url("{{ url_for('static', filename='背景.jpg') }}") no-repeat center/cover fixed;
+      display:grid; place-items:center; padding:24px;
+    }
+    .overlay{ position:fixed; inset:0; background:linear-gradient(180deg,rgba(2,6,23,.55),rgba(3,7,18,.7)); }
+
+    main{ width:100%; max-width:460px; position:relative; }
+    .card{
+      background:var(--card-bg);
+      backdrop-filter: blur(var(--bg-blur));
+      -webkit-backdrop-filter: blur(var(--bg-blur));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      padding:28px;
+    }
+
+    /* Brand row */
+    .brand{ display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:20px }
+    .brand-mark{
+      width:56px; height:56px; border-radius:14px; flex:0 0 56px;
+      background: radial-gradient(80% 80% at 30% 20%, #34d399, #065f46);
+      display:grid; place-items:center; font-weight:900; font-size:22px; letter-spacing:.2px;
+      color:#07231c; text-transform:lowercase; user-select:none;
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    .brand-name{ font-weight:900; letter-spacing:.4px; font-size:22px; white-space:nowrap }
+
+    h1{ font-size:18px; font-weight:800; margin-bottom:6px }
+    .sub{ color:var(--muted); font-size:14px; margin-bottom:18px }
+
+    form{ display:grid; gap:14px }
+    .field{ display:grid; gap:6px }
+    label{ font-size:14px; color:var(--muted) }
+
+    .input{
+      width:100%; padding:12px 14px;
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--text); border-radius:12px;
+      outline:none; transition: border-color .2s, box-shadow .2s, background .2s;
+    }
+    .input::placeholder{ color:#9ca3af }
+    .input:focus{ border-color:rgba(34,197,94,.6); box-shadow:var(--focus); background:rgba(255,255,255,.12) }
+
+    small{ color:var(--muted); font-size:12px }
+    .password-row{ position:relative }
+    .toggle{
+      position:absolute; right:10px; top:50%; transform:translateY(-50%);
+      background:transparent; border:0; color:var(--muted); cursor:pointer; font-size:13px;
+      padding:6px 8px; border-radius:8px;
+    }
+    .toggle:focus-visible{ outline:none; box-shadow:var(--focus) }
+
+    .btn{
+      width:100%; padding:12px 14px; border:0; border-radius:999px;
+      background:var(--accent); color:#0a0f0d; font-weight:900; letter-spacing:.4px;
+      cursor:pointer; transition: transform .06s ease, background-color .2s ease; margin-top:6px;
+    }
+    .btn:hover{ background:var(--accent-hover) }
+    .btn:active{ transform: translateY(1px) }
+    .btn[disabled]{ opacity:.6; cursor:not-allowed }
+
+    .help{ margin-top:14px; text-align:center; font-size:13px; color:var(--muted) }
+    .help a{ color:#e5fbe9; text-decoration:none }
+    .help a:hover{ text-decoration:underline }
+
+    .alert{
+      margin-bottom:12px; padding:10px 12px; border-radius:10px;
+      background: rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#fecaca;
+      font-size:14px;
+    }
+
+    @media (max-width:480px){ .card{ padding:22px } .brand-name{ font-size:20px } }
+    @media (prefers-reduced-motion: reduce){ *{ transition:none !important; animation:none !important } }
+  </style>
+</head>
+<body>
+  <div class="overlay" aria-hidden="true"></div>
+
+  <main>
+    <section class="card" role="region" aria-labelledby="register-title">
+      {% if error %}
+        <div class="alert" role="alert" aria-live="polite">{{ error }}</div>
+      {% endif %}
+
+      <div class="brand" translate="no" aria-label="Brand">
+        <div class="brand-mark" aria-hidden="true">in</div>
+        <div class="brand-name">InMotion</div>
+      </div>
+
+      <h1 id="register-title">建立你的帳號</h1>
+      <p class="sub">使用姓名、手機與密碼註冊（Email 可留白）。</p>
+
+      <form id="registerForm" action="/register" method="POST" novalidate>
+        <div class="field">
+          <label for="name">姓名</label>
+          <input id="name" class="input" type="text" name="name"
+                 placeholder="王小明" autocomplete="name" required aria-required="true" autofocus enterkeyhint="next">
+        </div>
+
+        <div class="field">
+          <label for="phone">手機號碼</label>
+          <input id="phone" class="input" type="tel" name="phone"
+                 placeholder="09xxxxxxxx" inputmode="tel" autocomplete="tel"
+                 pattern="^09\d{8}$" required aria-required="true" aria-describedby="phoneHelp" enterkeyhint="next">
+          <small id="phoneHelp">請輸入台灣 10 碼手機號（09 開頭）。</small>
+        </div>
+
+        <div class="field">
+          <label for="email">Email（選填）</label>
+          <input id="email" class="input" type="email" name="email"
+                 placeholder="you@example.com" inputmode="email" autocomplete="email" enterkeyhint="next">
+        </div>
+
+        <div class="field password-row">
+          <label for="password">密碼</label>
+          <input id="password" class="input" type="password" name="password"
+                 placeholder="至少 6 碼" autocomplete="new-password" minlength="6"
+                 required aria-required="true" enterkeyhint="done">
+          <button type="button" class="toggle" aria-controls="password" aria-label="顯示或隱藏密碼">顯示</button>
+        </div>
+
+        <button class="btn" type="submit" id="registerBtn">建立帳號</button>
+
+        <p class="help">
+          已有帳號？<a href="/login">返回登入</a>
+        </p>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    // 顯示/隱藏密碼
+    const pass = document.getElementById('password');
+    const toggle = document.querySelector('.toggle');
+    toggle.addEventListener('click', () => {
+      const t = pass.type === 'password' ? 'text' : 'password';
+      pass.type = t;
+      toggle.textContent = t === 'password' ? '顯示' : '隱藏';
+      toggle.setAttribute('aria-pressed', t === 'text' ? 'true' : 'false');
+      pass.focus();
+    });
+
+    // 防重複提交 + 載入狀態
+    const form = document.getElementById('registerForm');
+    const btn  = document.getElementById('registerBtn');
+    form.addEventListener('submit', () => {
+      if (!form.checkValidity()) return;  // 交給瀏覽器原生驗證
+      btn.disabled = true;
+      btn.textContent = '建立中…';
+    });
+  </script>
+</body>
+</html>

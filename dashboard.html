@@ -1,0 +1,3668 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>InMotion | Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg:#f6f7fb; --ink:#0f172a; --muted:#64748b; --card:#ffffff;
+      --accent:#22c55e; --accent-2:#16a34a; --danger:#ef4444;
+      --radius:14px; --shadow:0 12px 28px rgba(0,0,0,.10);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:'Inter',system-ui,-apple-system,Arial;background:var(--bg);color:#334155}
+
+    /* Sidebar */
+    .sidebar{ position:fixed; inset:0 auto 0 0; width:240px;
+      background:linear-gradient(180deg,#111827,#0b1220); color:#fff; padding:18px 14px;
+      box-shadow:var(--shadow); z-index:20; display:flex; flex-direction:column; gap:16px;
+      transition: width .18s ease, padding .18s ease;
+    }
+    .side-brand{display:flex; align-items:center; gap:10px; padding:8px 10px; justify-content: space-between;}
+    .side-badge{ width:36px;height:36px;border-radius:10px;display:grid;place-items:center;
+      background:radial-gradient(80% 80% at 30% 20%, #34d399, #065f46); color:#07231c; font-weight:900; text-transform:lowercase }
+    .side-name{font-weight:900; letter-spacing:.3px}
+    .side-nav{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+    .side-nav a{ color:#e5e7eb; text-decoration:none; padding:10px 12px; border-radius:10px; display:flex; gap:8px; align-items:center }
+    .side-nav a:hover{ background:rgba(255,255,255,.08) }
+    .side-nav a.active{ background:rgba(255,255,255,.12); color:#fff; font-weight:800 }
+    .side-toggle{
+      border:1px solid rgba(255,255,255,.25);
+      background:transparent; color:#e5e7eb;
+      padding:6px 8px; border-radius:8px; cursor:pointer;
+    }
+    .side-toggle:hover{ background:rgba(255,255,255,.08); }
+
+    /* Content */
+    .content{ max-width: 1120px; margin-left:260px; margin-right:auto; padding:24px; transition: margin-left .18s ease; }
+    .section{ display:none } .section.active{ display:block }
+    .section-title{ font-size:20px; font-weight:800; margin:10px 0 12px; color:var(--ink) }
+
+    /* Generic card/grid */
+    .cards{ display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:18px }
+    .card{ background:var(--card); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow) }
+    .card:hover{ transform:translateY(-1px) }
+    .glass-card{ background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px }
+    .muted{ color:var(--muted) }
+
+    /* Map */
+    .map-wrap{ border-radius:12px; overflow:hidden; box-shadow:var(--shadow) }
+    #mapCanvas{ height:420px }
+    #rideMap{ height:380px } /* 已在下方有同名規則也沒關係，這裡明確化 */
+    /* Ride map layering */
+    #ride .leaflet-container { z-index: 0 !important; }
+    #ride .glass-card { overflow: visible; }
+
+    /* Buttons */
+    .btn{ display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      padding:10px 14px; border:0; border-radius:999px; font-weight:800;
+      background:var(--accent); color:#062a1a; cursor:pointer; box-shadow:var(--shadow) }
+    .btn:hover{ background:var(--accent-2) }
+    .btn.small{ padding:8px 10px; font-size:13px }
+    .btn.ghost{ background:#eef2ff; color:#1f2937 } .btn.ghost:hover{ background:#e0e7ff }
+    .btn[disabled]{ opacity:.6; cursor:not-allowed }
+    .btn.danger{ background:var(--danger); color:#fff }
+
+    /* Collapsible sidebar */
+    body.nav-collapsed .sidebar{ width:72px; padding:18px 8px; }
+    body.nav-collapsed .content{ margin-left:92px; }
+    body.nav-collapsed .side-name{ display:none; }
+    body.nav-collapsed .side-nav a{ justify-content:center; }
+    body.nav-collapsed .side-nav a span{ display:none; }
+
+    /* ===== Home Hub ===== */
+    .home-hero{
+      border-radius:16px; padding:14px;
+      background:linear-gradient(135deg,#ecfdf5,#e0f2fe);
+      border:1px solid #bae6fd; box-shadow:inset 0 -1px 0 rgba(2,6,23,.04);
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+    }
+    .hero-title{ font-weight:900; color:#0f172a }
+    .hero-sub{ color:#64748b; font-size:13px }
+
+    .q-card{
+      background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:12px;
+      display:flex; align-items:center; gap:10px; min-height:86px;
+      transition:transform .12s, box-shadow .12s; cursor:pointer;
+    }
+    .q-card:hover{ transform:translateY(-1px); box-shadow:0 10px 18px rgba(2,6,23,.08) }
+    .q-ic{
+      flex:0 0 42px; height:42px; border-radius:10px; display:grid; place-items:center;
+      font-size:18px; background:#0b1220; color:#e5fbe9;
+    }
+    .q-card b{ color:#0f172a; display:block }
+    .q-card .muted{ color:#64748b; font-size:12px; line-height:1.2 }
+    .quick-row{
+      display:flex; gap:12px;
+      overflow-x:auto; -webkit-overflow-scrolling:touch;
+      scroll-snap-type:x mandatory; padding-bottom:8px;
+      position:relative; mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+    }
+    .quick-row::-webkit-scrollbar{ height:8px }
+    .quick-row::-webkit-scrollbar-thumb{ background:#cbd5e1; border-radius:999px }
+    .quick-row .q-card{ flex:0 0 calc((100% - 48px)/5); scroll-snap-align:start; min-height:90px; }
+    @media (max-width: 980px){ .quick-row .q-card{ flex:0 0 calc((100% - 24px)/3) } }
+    @media (max-width: 640px){ .quick-row .q-card{ flex:0 0 calc((100% - 12px)/2) } }
+
+    .promo-row{ display:flex; gap:12px; overflow:auto; padding-bottom:2px }
+    .promo{
+      min-width:280px; min-height:110px; display:flex; flex-direction:column; justify-content:center;
+      background:linear-gradient(135deg,#eef2ff,#fae8ff); border:1px solid #e9d5ff;
+      border-radius:14px; padding:14px; color:#111827;
+    }
+    .promo.small{ min-width:240px }
+    .promo .tag{ align-self:flex-start; margin-bottom:8px; font-size:12px; border-radius:999px; padding:4px 8px; background:#0b1220; color:#e5fbe9 }
+
+    .help-grid{ display:grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap:12px }
+    .help{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px; min-height:110px }
+    .help h4{ margin:0 0 6px; color:#0f172a; font-weight:900 }
+
+    /* ===== Profile ===== */
+    .profile-grid{ display:grid; grid-template-columns: 280px 1fr; gap:18px }
+    .p-card{ background:#fff; border-radius:16px; box-shadow:var(--shadow); padding:16px; border:1px solid #e5e7eb }
+    .p-side{ display:flex; flex-direction:column; align-items:center; gap:12px }
+    .avatar{
+      width:96px; height:96px; border-radius:20px; display:grid; place-items:center; font-weight:900; font-size:32px; color:#065f46;
+      background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:1px solid #bbf7d0; box-shadow:inset 0 0 0 6px #f0fdf4;
+    }
+    .p-side .label{ font-size:12px; color:#64748b }
+    .p-side .value{ font-weight:800; color:#0f172a }
+    .p-main-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px }
+    .p-title{ font-weight:900; color:#0f172a }
+    .p-form{ display:grid; grid-template-columns:1fr 1fr; gap:12px }
+    .field{ display:flex; flex-direction:column; gap:6px }
+    .field label{ font-size:12px; color:#64748b }
+    .input{
+      padding:12px 12px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; font-size:14px; color:#0f172a;
+      transition:border .15s, box-shadow .15s;
+    }
+    .input[readonly]{ background:#f8fafc; color:#475569 }
+    .input:focus{ outline:none; border-color:#a7f3d0; box-shadow:0 0 0 4px rgba(34,197,94,.15) }
+    .form-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:8px }
+    .hint{ font-size:12px; color:#94a3b8 }
+    .error{ color:#b91c1c; font-size:12px }
+    @media (max-width: 980px){ .profile-grid{ grid-template-columns:1fr } }
+
+    /* ===== Change Password ===== */
+    .pw-card .pw-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px }
+    .pw-card .toggle-eye{ position:relative }
+    .pw-card .eye{
+      position:absolute; right:10px; top:50%; transform:translateY(-50%);
+      border:0; background:transparent; cursor:pointer; font-size:14px; color:#64748b;
+    }
+    .pw-meter{ height:8px; border-radius:999px; background:#e5e7eb; overflow:hidden }
+    .pw-meter .fill{ height:100%; width:0%; background:linear-gradient(90deg,#f97316,#22c55e); transition:width .2s ease }
+    .pw-hints{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; font-size:12px }
+    .pw-hints .hint{ padding:4px 8px; border-radius:999px; background:#f1f5f9; color:#334155; border:1px solid #e5e7eb }
+    .pw-hints .ok{ background:#f0fdf4; color:#065f46; border-color:#bbf7d0; font-weight:700 }
+    .pw-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:10px }
+
+    /* Trips */
+    .trip-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px }
+    .trip-title{ font-weight:900; color:#0f172a }
+    .time{ font-size:12px; color:var(--muted) }
+    .pill{ display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:#f1f5f9; color:#0f172a; font-size:12px }
+    .row-gap{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px }
+    .badge{ padding:4px 8px; border-radius:999px; font-size:12px; font-weight:800 }
+    .s-ok{ background:#f0fdf4; color:#065f46; border:1px solid #bbf7d0 }
+    .s-go{ background:#fff7ed; color:#9a3412; border:1px solid #fed7aa }
+    .s-ng{ background:#fef2f2; color:#991b1b; border:1px solid #fecaca }
+    .review-row{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px }
+    .stars{ color:#f59e0b; letter-spacing:1px; font-weight:900 }
+    .comment-snippet{ color:#475569; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:70% }
+
+    /* Toast & Modals */
+    .toast{ position:fixed; bottom:18px; right:18px; background:#0b1220; color:#fff; padding:10px 14px; border-radius:999px; box-shadow:var(--shadow);
+      transform:translateY(12px); opacity:0; pointer-events:none; transition:all .25s }
+    .toast.show{ transform:translateY(0); opacity:1 }
+    .modal{ position:fixed; inset:0; background:rgba(2,6,23,.5); display:none; align-items:center; justify-content:center; z-index:20000 }
+    .modal.open{ display:flex }
+    .dialog{ width:100%; max-width:520px; background:#fff; border-radius:16px; box-shadow:var(--shadow); padding:18px }
+
+    /* ===== Ride ===== */
+    #ride .glass-card{ padding:18px }
+    .stepper{ display:flex; gap:10px; flex-wrap:wrap; margin:6px 0 12px }
+    .step{ display:flex; align-items:center; gap:8px; padding:8px 10px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:999px; font-size:13px; color:#334155 }
+    .step.ok{ background:#f0fdf4; border-color:#bbf7d0; color:#065f46; font-weight:800 }
+    .step .dot{ width:18px; height:18px; border-radius:50%; display:grid; place-items:center; background:#e5e7eb; color:#111; font-size:12px }
+    .step.ok .dot{ background:#22c55e; color:#052e1c }
+    #rideMap{ height:380px }
+    .vehicle-grid{ display:grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap:12px; margin-top:12px }
+    .vehicle-card{ border:1px solid #e5e7eb; background:#fff; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px }
+    .vehicle-card:hover{ background:#f8fafc }
+    .vehicle-card.selected{ outline:2px solid #22c55e; background:#f0fdf4 }
+    .v-name{ font-weight:900; color:#0f172a }
+    .v-meta{ font-size:12px; color:#64748b }
+    .v-price{
+    font-weight:800;
+    white-space: nowrap;   /* 不自動換行 */
+    flex-shrink: 0;        /* 避免被擠壓後拆行 */
+    }
+    .v-pick{ border:0; padding:8px 10px; border-radius:999px; background:#111827; color:#fff; cursor:pointer }
+    .v-pick:disabled{ opacity:.6; cursor:not-allowed }
+    .cta{ margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#0b1220; color:#e5fbe9; padding:10px 12px; border-radius:12px }
+    .cta .sum{ font-weight:800 }
+
+    /* ===== Wallet (整合付款方式) ===== */
+    
+    .wallet-grid{ display:grid; grid-template-columns: 1.05fr 1fr; gap:18px }
+    @media (max-width: 980px){ .wallet-grid{ grid-template-columns:1fr } }
+
+    .panel{ background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:16px; box-shadow:var(--shadow) }
+    .panel h3{ margin:0 0 10px; font-weight:900; color:#0f172a; font-size:16px }
+
+    .wallet-hero{
+      background:linear-gradient(135deg,#ecfdf5,#e0f2fe);
+      border:1px solid #bae6fd;border-radius:16px;padding:16px;
+      display:flex;align-items:center;justify-content:space-between;gap:12px
+    }
+    .balance{ font-size:28px; font-weight:900; color:#0f172a }
+    .wallet-actions{ display:flex; gap:8px; flex-wrap:wrap }
+
+    .stat-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:12px }
+    .stat{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px }
+    .stat b{ font-size:20px; color:#0f172a }
+
+    .auto{ background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px; display:grid; gap:10px }
+    .auto .row{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px }
+    .switch{ position:relative; width:48px; height:28px; background:#e5e7eb; border-radius:999px; cursor:pointer; border:1px solid #cbd5e1; }
+    .switch .dot{ position:absolute; top:2px; left:2px; width:22px; height:22px; background:#fff; border-radius:50%; box-shadow:0 1px 2px rgba(0,0,0,.12); transition:left .15s }
+    .switch.on{ background:#d1fae5; border-color:#86efac }
+    .switch.on .dot{ left:24px; background:#22c55e }
+    .auto label{ display:block; font-weight:700; color:#0f172a; font-size:13px; margin:4px 0 }
+    .auto input,.auto select{ width:100%; padding:10px 12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; font-size:14px; outline:none; transition:border-color .15s ease, box-shadow .15s ease; }
+    .auto input:focus,.auto select:focus{ border-color:#94d9b0; box-shadow:0 0 0 3px rgba(34,197,94,.18) }
+
+    .ledger{ margin-top:12px }
+    .ledger .item{ display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; margin-bottom:10px }
+    .ico{ width:38px;height:38px; border-radius:10px; display:grid; place-items:center; font-size:18px; background:#0b1220; color:#e5fbe9 }
+    .i-topup{ background:#065f46 } .i-spend{ background:#0b1220 } .i-refund{ background:#0f766e }
+    .lg-title{ font-weight:900; color:#0f172a }
+    .lg-sub{ font-size:12px; color:#64748b }
+    .pts{ font-weight:900 } .pos{ color:#065f46 } .neg{ color:#991b1b }
+
+    /* 付款方式（右欄） */
+    .row2{ display:flex; gap:10px } .row2 > *{ flex:1 }
+    .preview{
+      margin-top:12px; border-radius:16px; padding:16px; color:#fff;
+      background: linear-gradient(135deg,#16a34a,#059669);
+      box-shadow:var(--shadow); min-height:112px; display:flex; align-items:end; justify-content:space-between;
+    }
+    .pv-title{ font-weight:900; letter-spacing:.4px }
+    .pv-num{ font: 700 18px/1.2 ui-sans-serif,system-ui; letter-spacing:1px }
+    .pv-muted{ opacity:.9; font-size:12px }
+
+    .sum{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px }
+    .chip{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:8px 10px; font-size:13px; box-shadow:0 2px 6px rgba(0,0,0,.04) }
+
+    .method{ background:#fff; border-radius:12px; border:1px solid #e5e7eb; padding:14px; margin-bottom:12px;
+      display:flex; justify-content:space-between; align-items:center; gap:10px; box-shadow:0 1px 4px rgba(0,0,0,.06) }
+    .method:hover{ background:#f8fafc }
+    .left{ display:flex; align-items:center; gap:12px }
+    .logo{ width:42px; height:28px; border-radius:6px; display:grid; place-items:center; color:#fff; font-weight:900; font-size:12px }
+    .visa{ background:#1a237e } .mc{ background:#d32f2f } .jcb{ background:#0f766e } .amex{ background:#2563eb } .wallet{ background:#111827 }
+    .meta{ font-size:12px; color:#64748b }
+    .badge-default{ background:#f0fdf4; color:#065f46; border:1px solid #bbf7d0; padding:4px 8px; border-radius:999px; font-weight:800; font-size:12px; margin-left:6px }
+    .actions{ display:flex; gap:8px; align-items:center }
+    .as-default{ border:1px solid #e5e7eb; background:#fff; color:#0f172a; border-radius:999px; padding:8px 12px; cursor:pointer; font-weight:800 }
+    .as-default:hover{ background:#eef2ff }
+
+    /* Responsive tweaks */
+    @media (max-width: 900px){
+      .sidebar{ width:72px; padding:18px 8px }
+      .side-name{ display:none }
+      .content{ margin-left:92px; padding:16px }
+      .side-nav a span{ display:none }
+    }
+/* --- Wallet 版面切換（左右 / 上下）--- */
+.wallet-toolbar{ display:flex; justify-content:flex-end; margin:6px 0 10px }
+.wallet-toolbar .seg{ border:1px solid #e5e7eb; background:#fff; padding:8px 12px; border-radius:999px;
+  font-weight:800; cursor:pointer; }
+.wallet-toolbar .seg + .seg{ margin-left:6px }
+.wallet-toolbar .seg.on{ background:#0b1220; color:#e5fbe9; border-color:#0b1220 }
+
+.wallet-grid.stack{ grid-template-columns:1fr } /* 上下分隔 */
+
+.ledger-scroll{ padding:0 14px 14px; max-height:340px; overflow:auto }
+/* ===== Theme tune-up (no layout change) ===== */
+:root{
+  --bg:#f6f7fb; --ink:#0f172a; --muted:#64748b; --card:#ffffff;
+  --accent:#22c55e; --accent-2:#16a34a; --danger:#ef4444;
+  --radius:14px; --shadow:0 12px 28px rgba(2,6,23,.10);
+}
+
+/* 容器/卡片：維持原排版，只調風格 */
+.card,.glass-card,.panel{
+  background:#fff; border:1px solid #e5e7eb; border-radius:var(--radius);
+  box-shadow:var(--shadow);
+}
+.card:hover,.glass-card:hover,.panel:hover{ transform:translateY(-1px); }
+
+/* 區塊標題一致化 */
+.section-title, .panel h2{
+  font-size:20px; font-weight:900; color:var(--ink); margin:10px 0 12px;
+}
+
+/* 按鈕一致化 */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:10px 14px; border:0; border-radius:999px; font-weight:800;
+  background:var(--accent); color:#062a1a; cursor:pointer; box-shadow:var(--shadow);
+  transition:background .15s, transform .08s;
+}
+.btn:hover{ background:var(--accent-2); transform:translateY(-1px); }
+.btn[disabled]{ opacity:.6; cursor:not-allowed }
+.btn.small{ padding:8px 10px; font-size:13px }
+.btn.ghost{ background:#eef2ff; color:#1f2937 }
+.btn.ghost:hover{ background:#e0e7ff }
+.btn.danger{ background:var(--danger); color:#fff }
+
+/* 表單（不動結構，只換皮） */
+label{ display:block; font-weight:700; color:#0f172a; font-size:13px; margin:6px 0 4px }
+input, select, textarea{
+  width:100%; padding:12px 12px; border-radius:12px; border:1px solid #e5e7eb;
+  background:#fff; font-size:14px; color:#0f172a;
+  transition:border-color .15s, box-shadow .15s, background .15s;
+}
+input:focus, select:focus, textarea:focus{
+  outline:none; border-color:#94d9b0; box-shadow:0 0 0 3px rgba(34,197,94,.18);
+}
+.input[readonly]{ background:#f8fafc; color:#475569 }
+
+/* ===== 錢包頭條（維持原位置） ===== */
+.wallet-hero, .wallet-head{
+  background:linear-gradient(135deg,#ecfdf5,#e0f2fe);
+  border:1px solid #bae6fd; border-radius:16px; padding:14px;
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.balance,.bal{ font-size:28px; font-weight:900; color:#0f172a }
+
+/* 自動加值區塊（switch 不改 DOM） */
+.auto{
+  background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px;
+}
+.switch{ position:relative; width:48px; height:28px; background:#e5e7eb; border-radius:999px; border:1px solid #cbd5e1; cursor:pointer }
+.switch .dot{ position:absolute; top:2px; left:2px; width:22px; height:22px; background:#fff; border-radius:50%; box-shadow:0 1px 2px rgba(0,0,0,.12); transition:left .15s }
+.switch.on{ background:#d1fae5; border-color:#86efac }
+.switch.on .dot{ left:24px; background:#22c55e }
+
+/* 交易明細（列表樣式維持，補折疊視覺） */
+.ledger .item{
+  display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center;
+  padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#fff;
+  margin-bottom:10px;
+}
+.ledger.collapsed{ max-height:420px; overflow:hidden; position:relative; }
+.ledger.collapsed::after{
+  content:""; position:absolute; inset:auto 0 0 0; height:72px;
+  background:linear-gradient(180deg, rgba(255,255,255,0), #fff);
+  border-bottom-left-radius:12px; border-bottom-right-radius:12px;
+}
+.ico{ width:38px; height:38px; border-radius:10px; display:grid; place-items:center; color:#e5fbe9; font-size:18px; background:#0b1220 }
+.i-topup{ background:#065f46 } .i-spend{ background:#0b1220 } .i-refund{ background:#0f766e }
+.pts{ font-weight:900 } .pos{ color:#065f46 } .neg{ color:#991b1b }
+
+/* ===== 付款方式區（外觀對齊你提供的圖，不改結構） ===== */
+.preview{
+  border-radius:16px; padding:16px; color:#fff; margin-top:12px;
+  background:linear-gradient(135deg,#16a34a,#059669);
+  box-shadow:var(--shadow); min-height:112px; display:flex; align-items:flex-end; justify-content:space-between;
+}
+.pv-title{ font-weight:900; letter-spacing:.4px }
+.pv-num{ font: 700 18px/1.2 ui-sans-serif,system-ui; letter-spacing:1px }
+.pv-muted{ opacity:.9; font-size:12px }
+
+.method{
+  background:#fff; border-radius:12px; border:1px solid #e5e7eb; padding:14px; margin-bottom:12px;
+  display:flex; justify-content:space-between; align-items:center; gap:10px; box-shadow:0 1px 4px rgba(0,0,0,.06);
+}
+.method:hover{ background:#f8fafc }
+.left{ display:flex; align-items:center; gap:12px }
+.logo{ width:42px; height:28px; border-radius:6px; display:grid; place-items:center; color:#fff; font-weight:900; font-size:12px }
+.logo.visa{ background:#1a237e } .logo.mc{ background:#d32f2f } .logo.jcb{ background:#0f766e } .logo.amex{ background:#2563eb } .logo.wallet{ background:#111827 }
+.meta{ font-size:12px; color:#64748b }
+.badge-default{ background:#f0fdf4; color:#065f46; border:1px solid #bbf7d0; padding:4px 8px; border-radius:999px; font-weight:800; font-size:12px; margin-left:6px }
+.actions{ display:flex; gap:8px; align-items:center }
+.as-default{ border:1px solid #e5e7eb; background:#fff; color:#0f172a; border-radius:999px; padding:8px 12px; font-weight:800; cursor:pointer }
+.as-default:hover{ background:#eef2ff }
+
+/* 快速動作卡、車輛卡等維持原排版，只同步配色 */
+.q-card,.vehicle-card,.help{ border:1px solid #e5e7eb; border-radius:14px; background:#fff; }
+.vehicle-card.selected{ outline:2px solid #22c55e; background:#f0fdf4 }
+.stars{ color:#f59e0b; font-weight:900 }
+/* ===== Wallet polish (visual only) ===== */
+
+/* Top-up modal look */
+.modal.wallet-modal.open{ backdrop-filter: blur(2px) }
+.wallet-dialog{
+  width:100%; max-width:560px; background:#fff;
+  border:1px solid #e5e7eb; border-radius:20px; padding:20px;
+  box-shadow:0 20px 40px rgba(2,6,23,.20);
+}
+.wallet-dialog h3{ margin:0 0 6px; font-weight:900; color:#0f172a; font-size:20px }
+.input-row{ display:flex; gap:10px; margin-top:10px }
+.input-row > *{ flex:1 }
+.input-like{
+  display:flex; align-items:center; gap:8px;
+  border:1px solid #e5e7eb; background:#fff; border-radius:12px; padding:10px 12px;
+}
+.input-like input, .input-like select{ border:0; outline:none; width:100%; font-size:14px; background:transparent }
+.input-like:focus-within{ border-color:#94d9b0; box-shadow:0 0 0 3px rgba(34,197,94,.18) }
+.kbd{ font-weight:700; color:#94a3b8; font-size:12px }
+.modal .dlg-actions .btn{ min-width:110px }
+/* Ledger tile（固定對齊） */
+.ledger .tile{
+  display:flex; align-items:center; gap:14px;
+  padding:16px 18px; border:1px solid #e6e9f0;
+  border-radius:18px; background:#fff; box-shadow:0 1px 0 rgba(2,6,23,.03);
+}
+.ledger .tile + .tile{ margin-top:12px }
+.ledger .glyph{
+  flex:0 0 64px; width:64px; height:64px; border-radius:16px;
+  display:grid; place-items:center; font-size:28px; color:#fff;
+}
+.ledger .glyph.plus{ background:#065f46 }
+.ledger .glyph.ride{ background:#0b1220 }
+.ledger .glyph.refund{ background:#0f766e }
+
+.ledger .info{ min-width:0 } /* 讓中間可縮、不把右側擠掉 */
+.ledger .title{
+  font-weight:900; font-size:18px; line-height:1.2; color:#0f172a;
+}
+.ledger .sub{
+  margin-top:6px; color:#64748b; font-size:14px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.ledger .amt{
+  margin-left:auto; font-weight:900; font-size:22px; white-space:nowrap;
+}
+.ledger .amt.pos{ color:#15803d }
+.ledger .amt.neg{ color:#b91c1c }
+/* 評分星星視覺 */
+.starpick{ display:flex; gap:6px }
+.starbtn{
+  width:40px; height:40px;           /* 觸控友善 */
+  display:grid; place-items:center;
+  font-size:24px; line-height:1;
+  border:0; background:transparent; cursor:pointer;
+  color:#cbd5e1;                      /* 未選：灰 */
+  transition:transform .08s ease, color .12s ease;
+}
+.starbtn:hover{ transform:scale(1.1) }
+.starbtn.active{ color:#f59e0b }      /* 已選：金色 */
+.starbtn.preview{ color:#fbbf24 }     /* 滑過預覽：淺金 */
+.starbtn:focus-visible{ outline:2px solid #94a3b8; border-radius:6px }
+/* ===== 評分星星：只變顏色，不放大 ===== */
+.starpick{ display:flex; gap:8px; }
+
+/* 基本外觀（可依需要微調大小） */
+.starpick .starbtn{
+  width:40px; height:40px;
+  display:grid; place-items:center;
+  border:0; background:transparent; cursor:pointer;
+  font-size:24px;                 /* 星星大小固定 */
+  color:#cbd5e1;                  /* 預設灰 */
+  transition:color .12s ease;     /* 只做顏色轉場 */
+}
+
+/* 滑過預覽：淺金色 */
+.starpick .starbtn:hover,
+.starpick .starbtn.preview{ color:#fbbf24; }
+
+/* 已選：金色 */
+.starpick .starbtn.active{ color:#f59e0b; }
+
+/* 徹底關閉任何縮放（覆蓋舊版 hover/active 動畫） */
+.starpick .starbtn,
+.starpick .starbtn:hover,
+.starpick .starbtn:active,
+.starpick .starbtn:focus {
+  transform:none !important;
+}
+
+/* 若你的星星外面另有卡片/膠囊陰影，也一併取消縮放 */
+.starpick .cell,
+.starpick .card {
+  transform:none !important;
+}
+/* === InMotion Facelift v1（只覆蓋樣式，不動 DOM）======================== */
+
+/* 1) Design tokens：更柔的底色、更高對比的字色與一致陰影 */
+:root{
+  --bg:#f7f8fb;
+  --ink:#0f172a;
+  --muted:#5b6577;
+  --card:#ffffff;
+  --accent:#16a34a;
+  --accent-2:#128a3e;
+  --danger:#ef4444;
+  --radius:14px;
+  --shadow:0 12px 30px rgba(2,6,23,.08);
+}
+
+/* 2) 全局微調：字距/行高/容器最大寬 */
+html,body{ letter-spacing:.1px; line-height:1.5; }
+.content{ max-width: 1080px; }
+
+/* 3) 卡片收斂：更淡的邊線、更乾淨的 hover */
+.card,.glass-card,.panel{
+  background:var(--card);
+  border:1px solid #e8ebf2;
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+}
+.card:hover,.glass-card:hover,.panel:hover{ transform:translateY(-1px); }
+
+/* 4) 區塊標題統一（粗度、字級、間距） */
+.section-title,.panel h3{
+  font: 800 20px/1.2 Inter, ui-sans-serif, system-ui;
+  color:var(--ink);
+  margin:14px 0 12px;
+}
+
+/* 5) 按鈕系統：尺寸、狀態、焦點可見（A11y） */
+.btn{
+  display:inline-flex; align-items:center; gap:10px;
+  padding:10px 14px; border:0; border-radius:999px;
+  font-weight:800; background:var(--accent); color:#062a1a;
+  box-shadow:var(--shadow); transition:transform .08s, background .12s, box-shadow .12s;
+}
+.btn:hover{ background:var(--accent-2); transform:translateY(-1px); }
+.btn:focus-visible{ outline:2px solid #a7f3d0; outline-offset:2px }
+.btn.small{ padding:8px 12px; font-size:13px }
+.btn.ghost{ background:#eef2ff; color:#1f2937 }
+.btn.ghost:hover{ background:#e0e7ff }
+.btn.danger{ background:var(--danger); color:#fff }
+.btn[disabled]{ opacity:.6; cursor:not-allowed; transform:none }
+
+/* 6) 側欄：選中更明顯、收合更緊湊 */
+.sidebar{ box-shadow:var(--shadow) }
+.side-nav a{ border-radius:10px; }
+.side-nav a.active{ background:rgba(255,255,255,.14); font-weight:900 }
+body.nav-collapsed .sidebar{ width:76px; padding:18px 8px }
+body.nav-collapsed .content{ margin-left:96px }
+
+/* 7) Stepper：圓點對比更高、完成態更清楚 */
+.step{
+  background:#f8fafc; border:1px solid #e8ebf2; color:#334155;
+}
+.step .dot{
+  width:18px; height:18px; border-radius:50%;
+  display:grid; place-items:center; background:#e5e7eb; color:#111; font-size:12px;
+}
+.step.ok{ background:#f0fdf4; border-color:#bbf7d0; color:#065f46; font-weight:800 }
+.step.ok .dot{ background:#22c55e; color:#052e1c }
+
+/* 8) 地圖容器：圓角不被裁壓、邊線淡化 */
+.map-wrap{ border-radius:14px; overflow:hidden; border:1px solid #e8ebf2; }
+
+/* 9) 車輛卡片：資訊對齊、價格固定不換行（你已加），再補內距與行距 */
+.vehicle-card{ padding:12px 14px; }
+.v-name{ font-weight:900; color:#0f172a }
+.v-meta{ font-size:12px; color:#64748b; line-height:1.3 }
+.v-price{ font-weight:900; font-size:15px; }
+.v-pick{ background:#111827; color:#fff; border-radius:999px; padding:8px 10px; }
+.vehicle-card.selected{ outline:2px solid #22c55e; background:#f0fdf4 }
+
+/* 10) CTA 區：更扁平、字重提升 */
+.cta{
+  background:#0b1220; color:#e5fbe9; padding:12px 14px;
+  border-radius:12px; align-items:center;
+}
+.cta .sum{ font-weight:900 }
+
+/* 11) 表單：一致的輸入高度與聚焦樣式 */
+.input, input, select, textarea{
+  padding:12px 12px; border-radius:12px; border:1px solid #e8ebf2; background:#fff;
+  transition:border .12s, box-shadow .12s, background .12s;
+}
+input:focus, select:focus, textarea:focus, .input:focus{
+  outline:none; border-color:#a7f3d0; box-shadow:0 0 0 3px rgba(34,197,94,.18);
+}
+.input[readonly]{ background:#f8fafc; color:#475569 }
+
+/* 12) Modal：更清晰的遮罩與卡片層次 */
+.modal{ background:rgba(2,6,23,.45); backdrop-filter:saturate(120%) blur(2px); }
+.dialog{
+  background:#fff; border:1px solid #e8ebf2; border-radius:16px;
+  padding:18px; box-shadow:0 20px 40px rgba(2,6,23,.20);
+}
+
+/* 13) Toast：更小一點、對比升級 */
+.toast{
+  background:#0b1220; color:#fff; padding:10px 14px; border-radius:999px;
+  box-shadow:var(--shadow);
+}
+
+/* 14) 錢包：數據卡與明細更緊湊 */
+.stat{ border:1px solid #e8ebf2; border-radius:14px; }
+.ledger .tile{
+  border:1px solid #e8ebf2; border-radius:16px; box-shadow:0 1px 0 rgba(2,6,23,.03);
+}
+
+/* 15) 星等互動：只用色彩，不放大，避免版面跳動（你已有，這裡再穩固） */
+.starpick .starbtn{ transition:color .12s ease; }
+.starpick .starbtn:hover,.starpick .starbtn.preview{ color:#fbbf24; }
+.starpick .starbtn.active{ color:#f59e0b; }
+.starpick .starbtn,.starpick .starbtn:hover,.starpick .starbtn:active{ transform:none!important; }
+/* ===== Refund (申請退款 / 狀態) ===== */
+.refund-actions{ display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.badge.rf-pending { background:#fff7ed; color:#9a3412; border:1px solid #fed7aa; }
+.badge.rf-on_hold { background:#f1f5f9; color:#0f172a; border:1px solid #e5e7eb; }
+.badge.rf-approved{ background:#f0fdf4; color:#065f46; border:1px solid #bbf7d0; }
+.badge.rf-rejected{ background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+.refund-note{ color:#64748b; font-size:12px }
+/* === Multi-ride UI === */
+.ongoing-list{ margin-top:10px; display:grid; gap:8px }
+.ride-item{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px;
+}
+.ride-item .meta{ font-size:12px; color:#64748b }
+.ride-item .title{ font-weight:900; color:#0f172a }
+.ride-item .right{ display:flex; align-items:center; gap:8px }
+  </style>
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="side-badge">in</div><div class="side-name">InMotion</div>
+      </div>
+      <button id="btnNav" class="side-toggle" title="收合側欄" aria-label="收合側欄">⟨</button>
+    </div>
+    <nav class="side-nav" id="sideNav">
+      <a href="#" data-section="home">🏠 <span>主頁</span></a>
+      <a href="#" data-section="profile">👤 <span>個人資料</span></a>
+      <a href="#" data-section="trips">🛣️ <span>我的行程</span></a>
+      <a href="#" data-section="map">🗺️ <span>地圖回顧</span></a>
+      <a href="#" data-section="chart">📊 <span>行程統計</span></a>
+      <a href="#" data-section="ride">🚕 <span>模擬叫車</span></a>
+      <a href="#" data-section="wallet">💰 <span>點數錢包</span></a>
+      <a href="/reviews">📝 <span>我的評論</span></a>
+      <a href="/logout">🚪 <span>登出</span></a>
+    </nav>
+  </aside>
+
+  <!-- Content -->
+  <main class="content">
+    <!-- Home -->
+    <section id="home" class="section {% if view=='home' %}active{% endif %}">
+      <div class="home-hero">
+        <div>
+          <div class="hero-title">👋 歡迎回來，{{ user.name }}</div>
+          <div class="hero-sub">快速開始：叫車、看地圖、查看近期行程與優惠</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button class="btn small" id="ctaRide">🚕 立即叫車</button>
+          <button class="btn ghost small" id="ctaMap">🗺️ 查看地圖</button>
+          <button class="btn ghost small" id="ctaTrips">🧾 我的行程</button>
+        </div>
+      </div>
+
+      <h2 class="section-title" style="margin-top:16px">⚡ 快速動作</h2>
+      <div class="quick-row">
+        <div class="q-card" data-jump="ride"><div class="q-ic">🚕</div><div><b>模擬叫車</b><div class="muted">選車、估價、預覽路線</div></div></div>
+        <div class="q-card" data-jump="map"><div class="q-ic">🗺️</div><div><b>地圖回顧</b><div class="muted">查看最近一次路徑</div></div></div>
+        <div class="q-card" data-jump="trips"><div class="q-ic">🧾</div><div><b>我的行程</b><div class="muted">歷史明細與評論</div></div></div>
+        <div class="q-card" onclick="location.href='/reviews'"><div class="q-ic">⭐</div><div><b>我的評論</b><div class="muted">補寫/查看評論</div></div></div>
+        <div class="q-card" data-jump="wallet"><div class="q-ic">💰</div><div><b>點數錢包</b><div class="muted">儲值、查明細</div></div></div>
+      </div>
+
+      <h2 class="section-title" style="margin-top:16px">🎯 推薦活動 / 優惠</h2>
+      <div class="promo-row" id="promoRow">
+        <div class="promo"><span class="tag">限時</span><div style="font-weight:900">新戶首趟 8 折</div><div class="muted">輸入 IMNEW 享折扣</div></div>
+        <div class="promo small" style="background:linear-gradient(135deg,#fef9c3,#fce7f3);border-color:#fde68a">
+          <span class="tag">熱點</span><div style="font-weight:900">熱門景點一鍵到</div><div class="muted">點選地圖快速導航</div>
+        </div>
+      </div>
+
+      <div id="continueCard" class="help" style="display:none"></div>
+
+      <h2 class="section-title" style="margin-top:16px">🆘 常用協助</h2>
+      <div class="help-grid">
+        <div class="help"><h4>如何估算車資？</h4><div class="muted">以起迄點直線距離近似路徑計算：基礎費用 + 距離單價。</div></div>
+        <div class="help"><h4>忘記評論？</h4><div class="muted">到「我的行程」挑選任一筆補寫評論。</div></div>
+        <div class="help"><h4>偏好車型</h4><div class="muted">你可以在叫車頁面先挑車，再決定目的地。</div></div>
+      </div>
+    </section>
+
+    <!-- Profile -->
+    <section id="profile" class="section {% if view=='profile' %}active{% endif %}">
+      <h2 class="section-title">👤 個人資料</h2>
+      <div class="profile-grid">
+        <aside class="p-card p-side">
+          <div id="pfAvatar" class="avatar">IN</div>
+          <div class="label">姓名</div>
+          <div id="pfName" class="value">{{ user.name }}</div>
+          <div class="label">電子信箱</div>
+          <div id="pfEmail" class="value">{{ user.email }}</div>
+          <div class="label">電話</div>
+          <div id="pfPhone" class="value">{{ user.phone }}</div>
+        </aside>
+
+        <section class="p-card">
+          <div class="p-main-header">
+            <div class="p-title">基本資料</div>
+            <div class="form-actions">
+              <button id="btnEdit" class="btn ghost small">✏️ 編輯</button>
+              <button id="btnCancel" class="btn small" style="display:none;background:#eef2ff;color:#1f2937">取消</button>
+              <button id="btnSave" class="btn small" style="display:none" disabled>💾 儲存</button>
+            </div>
+          </div>
+
+          <form id="profileForm" class="p-form" autocomplete="off" novalidate>
+            <div class="field" style="grid-column:span 2">
+              <label for="name">姓名</label>
+              <input id="name" name="name" class="input" type="text" placeholder="例如：王小明" value="{{ user.name }}" readonly required>
+              <div id="err_name" class="error" style="display:none"></div>
+            </div>
+
+            <div class="field">
+              <label for="email">電子信箱</label>
+              <input id="email" name="email" class="input" type="email" placeholder="you@example.com" value="{{ user.email }}" readonly required>
+              <div id="err_email" class="error" style="display:none"></div>
+            </div>
+
+            <div class="field">
+              <label for="phone">電話</label>
+              <input id="phone" name="phone" class="input" type="tel" placeholder="0912-345-678" value="{{ user.phone }}" readonly>
+              <div class="hint">格式不拘，僅檢查長度與數字比例</div>
+              <div id="err_phone" class="error" style="display:none"></div>
+            </div>
+          </form>
+        </section>
+
+        <section class="p-card pw-card" style="grid-column:1 / -1">
+          <div class="p-main-header">
+            <div class="p-title">變更密碼</div>
+          </div>
+
+          <div class="pw-grid">
+            <div class="field toggle-eye" style="grid-column:span 2">
+              <label for="pw_current">目前密碼</label>
+              <input id="pw_current" type="password" class="input" autocomplete="current-password" placeholder="輸入目前密碼">
+              <button type="button" class="eye" data-target="pw_current">顯示</button>
+              <div id="err_pw_current" class="error" style="display:none"></div>
+            </div>
+
+            <div class="field toggle-eye">
+              <label for="pw_new">新密碼</label>
+              <input id="pw_new" type="password" class="input" autocomplete="new-password" placeholder="至少 8 碼，含不同種類字元">
+              <button type="button" class="eye" data-target="pw_new">顯示</button>
+            </div>
+
+            <div class="field toggle-eye">
+              <label for="pw_confirm">確認新密碼</label>
+              <input id="pw_confirm" type="password" class="input" autocomplete="new-password" placeholder="再次輸入新密碼">
+              <button type="button" class="eye" data-target="pw_confirm">顯示</button>
+            </div>
+          </div>
+
+          <div class="pw-meter" aria-hidden="true" style="margin-top:8px"><div id="pwFill" class="fill"></div></div>
+          <div id="pwHints" class="pw-hints" aria-live="polite" style="margin-top:6px"></div>
+          <div id="err_pw_new" class="error" style="display:none"></div>
+
+          <div class="pw-actions">
+            <button id="pwCancel" class="btn ghost small" type="button">取消</button>
+            <button id="pwSave" class="btn small" type="button" disabled>🔒 變更密碼</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Trips -->
+    <section id="trips" class="section {% if view=='trips' %}active{% endif %}">
+      <h2 class="section-title">🛣️ 我的行程</h2>
+      <div id="tripsList" class="cards"></div>
+    </section>
+
+    <!-- Map Review -->
+    <section id="mapSection" class="section {% if view=='map' %}active{% endif %}">
+      <h2 class="section-title">🗺️ 地圖回顧</h2>
+      <div class="glass-card"><div class="muted">顯示最近一次行程的起點與終點</div><div class="map-wrap"><div id="mapCanvas" role="region" aria-label="旅程地圖"></div></div></div>
+    </section>
+
+    <!-- Chart -->
+    <section id="chart" class="section {% if view=='chart' %}active{% endif %}">
+      <h2 class="section-title">📊 行程統計</h2>
+      <div class="glass-card"><div class="muted" id="chartSummary">近月趨勢</div><div style="height:320px"><canvas id="tripChart"></canvas></div></div>
+    </section>
+
+    <!-- Ride -->
+    <section id="ride" class="section {% if view=='ride' %}active{% endif %}">
+      <h2 class="section-title">🚕 模擬叫車</h2>
+      <div class="glass-card">
+        <div class="stepper">
+          <div class="step" id="s1"><span class="dot">1</span> 取得定位</div>
+          <div class="step" id="s2"><span class="dot">2</span> 選擇目的地</div>
+          <div class="step" id="s3"><span class="dot">3</span> 選擇車輛</div>
+        </div>
+        <div class="map-wrap"><div id="rideMap" role="region" aria-label="叫車地圖"></div></div>
+        <div class="vehicle-grid" id="vehicleList"></div>
+        <div class="cta">
+          <div class="sum" id="chosenSummary">尚未選擇車輛</div>
+          <div style="display:flex; gap:8px; align-items:center">
+            <button class="btn ghost small" id="clearDropBtn" type="button">清除目的地</button>
+            <button class="btn danger small" id="cancelRideBtn" type="button" style="display:none">取消叫車</button>
+            <button class="btn" id="startRideBtn" disabled>📍 立即叫車</button>
+          </div>
+          <div class="ongoing-list" id="ongoingList" aria-live="polite"></div>
+        </div>
+        <p id="rideStatus" style="margin-top:8px; font-weight:800;"></p>
+      </div>
+    </section>
+
+    <!-- Wallet (整合付款方式) -->
+    <section id="wallet" class="section {% if view=='wallet' %}active{% endif %}">
+      <h2 class="section-title">💰 點數錢箱</h2>
+      <div class="wallet-toolbar" aria-label="版面排列">
+      <button class="seg on"  data-layout="two">左右並排</button>
+      <button class="seg"     data-layout="stack">上下分隔</button>
+      </div>
+      <div class="wallet-grid">
+        <!-- Left: Wallet -->
+        <div class="panel">
+          <div class="wallet-hero">
+            <div>
+              <div class="muted">可用點數</div>
+              <div id="wBalance" class="balance">—</div>
+              <div class="muted" style="font-size:12px">1 點 = NT$1（以後端設定為準）</div>
+            </div>
+            <div class="wallet-actions">
+<button id="btn-card-topup" onclick="topupPoints(document.querySelector('#input-topup-points').value)">
+  信用卡儲值
+</button>
+<input id="input-topup-points" type="number" placeholder="例如 500">
+              <button class="btn ghost small" data-topup="bank_transfer">🏦 轉帳大額加贈</button>
+            </div>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat"><div class="muted">累積入帳</div><b id="wEarned">—</b></div>
+            <div class="stat"><div class="muted">累積扣點</div><b id="wSpent">—</b></div>
+            <div class="stat"><div class="muted">最近一次活動</div><div id="wLast" class="muted">—</div></div>
+          </div>
+
+          <h3 style="margin:14px 0 8px;font-size:16px;font-weight:900;color:#0f172a">
+  📒 交易明細 <span class="muted" id="lgCount">(0)</span>
+</h3>
+<div class="ledger ledger-scroll" id="wLedger"></div>
+            </div>
+
+        <!-- Right: Payment Methods -->
+        <div class="panel">
+          <h3>💳 付款方式</h3>
+
+          <form id="paymentForm" novalidate autocomplete="off">
+            <label for="method_type">付款方式類型 <span class="muted" style="font-weight:600">選「外部錢包」可略過卡號到期</span></label>
+            <select id="method_type" name="method_type">
+              <option value="credit_card">信用卡</option>
+              <option value="wallet">外部錢包（支付帳號）</option>
+            </select>
+
+            <label for="provider_name">發卡機構 / 服務商</label>
+            <input id="provider_name" name="provider_name" type="text" list="providers" placeholder="例如：VISA、Mastercard、LINE Pay">
+            <datalist id="providers">
+              <option value="VISA"></option>
+              <option value="Mastercard"></option>
+              <option value="AMEX"></option>
+              <option value="JCB"></option>
+              <option value="Apple Pay"></option>
+              <option value="Google Pay"></option>
+              <option value="LINE Pay"></option>
+              <option value="PayPal"></option>
+            </datalist>
+            <div id="err_provider" class="error"></div>
+
+            <div class="row2">
+              <div>
+                <label for="account_number">帳號 / 卡號</label>
+                <input id="account_number" name="account_number" type="text" inputmode="numeric" placeholder="1234 5678 9012 3456" autocomplete="off">
+                <div id="err_account" class="error"></div>
+              </div>
+              <div id="expWrap">
+                <label for="expiration_date">到期（月/年）</label>
+                <input id="expiration_date" name="expiration_date" type="month">
+                <div id="err_exp" class="error"></div>
+              </div>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;margin-top:8px">
+              <input type="checkbox" name="is_default" id="is_default"> 設為預設付款方式（也作為自動加值來源）
+            </label>
+
+            <div class="preview" id="preview" aria-label="卡片預覽">
+              <div>
+                <div class="pv-title" id="pvBrand">CARD</div>
+                <div class="pv-muted" id="pvType">信用卡</div>
+              </div>
+              <div class="pv-num" id="pvNumber">•••• •••• •••• ••••</div>
+            </div>
+
+            <div class="row2" style="margin-top:12px">
+              <button class="btn" type="submit" id="submitBtn">➕ 新增付款方式</button>
+            </div>
+            <div id="formMsg" class="error" style="display:none;margin-top:8px;"></div>
+          </form>
+
+          <h3 style="margin:18px 0 8px">我的付款方式</h3>
+          <div class="sum" id="summary">
+            <span class="chip">總數：<b id="count">—</b></span>
+            <span class="chip">預設：<b id="countDefault">—</b></span>
+          </div>
+
+          <div id="methodList">
+            <!-- 之後由 JS 渲染清單 -->
+            <div class="method">
+              <div class="left">
+                <div class="logo visa">VISA</div>
+                <div>
+                  <div style="font-weight:900; color:#0f172a; display:flex; align-items:center; gap:6px">
+                    信用卡 · VISA <span class="badge-default">★ 預設</span>
+                  </div>
+                  <div class="meta">•••• 1234 · 到期 12/28</div>
+                </div>
+              </div>
+              <div class="actions">
+                <button class="as-default" disabled><span>★</span>目前預設</button>
+                <button class="btn danger small" disabled>刪除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="section-title" style="margin-top:16px">ℹ️ 儲值換算說明</h3>
+      <div class="help" style="border:1px dashed #e5e7eb">
+        <div class="muted">
+          信用卡：3.5% 手續費（含金流與平台） · 轉帳 ≥ NT$1,000 加贈 2% 點數（示意）。實際以後端設定為準。
+        </div>
+      </div>
+    </section>
+  </main>
+<div id="topupModalWallet" class="modal wallet-modal" aria-hidden="true" role="dialog" aria-label="儲值點數">
+  <div class="wallet-dialog">
+    <h3>儲值點數</h3>
+    <div class="muted" id="tuRateLine">目前匯率：1 點 ≈ NT$ 1（以後端設定為準）</div>
+
+    <div class="input-row">
+      <div>
+        <label>點數</label>
+        <div class="input-like">
+          <input id="tu_points_wallet" type="number" min="1" placeholder="例如 500" inputmode="numeric">
+          <span class="kbd">P</span>
+        </div>
+      </div>
+      <div>
+        <label>付款方式</label>
+        <div class="input-like">
+          <select id="tu_method_wallet">
+            <option value="">請先新增付款方式</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="muted" style="margin-top:10px">
+      估計金額：<b id="tu_estimate_wallet">點數： —</b>
+    </div>
+
+    <div class="dlg-actions" style="margin-top:14px">
+      <button class="btn ghost small" type="button" id="tuCancelWallet">取消</button>
+      <button class="btn small" type="button" id="tuConfirmWallet">確認儲值</button>
+    </div>
+  </div>
+</div>
+  <!-- Modals / Toast -->
+  <div class="modal" id="boardModal" aria-hidden="true" role="dialog" aria-label="上車確認">
+    <div class="dialog">
+      <h3>車輛已抵達集合點</h3>
+      <p>請確認是否已上車？按「已上車」後，車輛將前往目的地；你的定位會跟著車移動。</p>
+      <div class="dlg-actions">
+        <button class="btn ghost small" id="btnNotYet">尚未上車</button>
+        <button class="btn small" id="btnBoarded">已上車</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="reviewModal" aria-hidden="true" role="dialog" aria-label="新增評論">
+    <div class="dialog">
+      <h3>為這趟行程打分</h3>
+      <div class="starpick" id="starPick">
+        <button class="starbtn" data-v="1">★</button>
+        <button class="starbtn" data-v="2">★</button>
+        <button class="starbtn" data-v="3">★</button>
+        <button class="starbtn" data-v="4">★</button>
+        <button class="starbtn" data-v="5">★</button>
+      </div>
+      <textarea id="revText" maxlength="200" placeholder="想說點什麼？（選填，最多 200 字）"></textarea>
+      <div class="row-gap" style="justify-content:space-between; align-items:center; margin-top:6px">
+        <span class="counter" id="revCounter">0 / 200</span>
+        <div class="dlg-actions">
+          <button class="btn ghost small" id="btnCancel">取消</button>
+          <button class="btn small" id="btnSubmit">送出評論</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Refund Modal -->
+<div class="modal" id="refundModal" aria-hidden="true" role="dialog" aria-label="申請退款">
+  <div class="dialog">
+    <h3>申請退款</h3>
+    <div class="refund-note" style="margin:6px 0 10px">
+      說明情況供管理員審核（不超過 200 字）。送出後狀態為「待處理」，管理員可視情況「暫緩 / 退款 / 拒絕」。
+    </div>
+    <label for="rfReasonSel">常見原因</label>
+    <select id="rfReasonSel">
+      <option value="service_issue">服務體驗不佳</option>
+      <option value="no_show">車輛未到 / 等太久</option>
+      <option value="incorrect_charge">計費有誤</option>
+      <option value="vehicle_issue">車輛問題</option>
+      <option value="other">其他</option>
+    </select>
+    <label for="rfReasonText">補充說明（選填）</label>
+    <textarea id="rfReasonText" maxlength="200" placeholder="簡述狀況，管理員將儘速處理"></textarea>
+    <div class="muted" style="margin-top:6px" id="rfAmount">估計退款點數：—</div>
+    <div class="dlg-actions" style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end">
+      <button class="btn ghost small" id="rfCancel" type="button"
+              onclick="document.getElementById('refundModal').classList.remove('open');document.getElementById('refundModal').setAttribute('aria-hidden','true');">
+        取消
+      </button>
+      <button class="btn small" id="rfSubmit" type="button" onclick="submitRefund()">送出申請</button>
+    </div>
+  </div>
+</div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+// --- BroadcastChannel lifecycle（避免使用 unload） ---
+let VEH_BC = null;
+
+function openVehBC(){
+  if ('BroadcastChannel' in window) {
+    try { VEH_BC?.close(); } catch {}
+    VEH_BC = new BroadcastChannel('im-veh-stream');
+  }
+}
+function closeVehBC(){
+  try { VEH_BC?.close(); } catch {}
+  VEH_BC = null;
+}
+
+// 初次開啟
+openVehBC();
+
+// 離開頁面或進入 bfcache 時關閉（policy-safe）
+window.addEventListener('pagehide', () => { closeVehBC(); }, { once:true });
+
+// 從 bfcache 回來時重新開啟
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && !VEH_BC) openVehBC();
+});
+
+  /* ===== 客戶端側欄收合 ===== */
+  (function(){
+    const key = 'im_client_nav_collapsed';
+    const btn = document.getElementById('btnNav');
+
+    // 讓每個側欄連結在收合時有 tooltip
+    document.querySelectorAll('.side-nav a').forEach(a=>{
+      const t = a.querySelector('span')?.textContent?.trim();
+      if(t && !a.title) a.title = t;
+    });
+
+    function setCollapsed(on){
+      document.body.classList.toggle('nav-collapsed', on);
+      localStorage.setItem(key, on ? '1' : '0');
+      if (btn){
+        btn.textContent = on ? '⟩' : '⟨';            // 收合後顯示展開箭頭
+        btn.title = on ? '展開側欄' : '收合側欄';
+        btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+      }
+    }
+
+    // 初始化（讀取前一次狀態）- 等 DOM 就緒再做，避免 btn 尚未存在
+    document.addEventListener('DOMContentLoaded', ()=>{
+      setCollapsed(localStorage.getItem(key) === '1');
+    });
+
+    // 點擊切換
+    btn?.addEventListener('click', ()=>{
+      setCollapsed(!document.body.classList.contains('nav-collapsed'));
+    });
+  })();
+
+  /* ===== Global state ===== */
+  let mapInstance, chartInstance, rideMapInstance;
+  let vehicles = [], selectedVehicle = null, pickupCoords, dropoffCoords;
+  let vehicleMarkers = [], carMarker, intervalId;
+  let pickupReminderTid = null;
+  let routeLayerGroup = null;
+  let dropoffMarker = null;
+  let isRideRunning = false;
+  // 與後端一致的費率常數
+  const BASE_FARE = 50;
+  const PER_KM = 10;
+  // 行車遙測端點
+  window.TELEMETRY_ENDPOINTS = window.TELEMETRY_ENDPOINTS || ['/api/trip_telemetry'];
+
+  /* ===== Wallet/Payment state ===== */
+  let lastAutoPayloadJSON = null;
+  let savingAutoTopup = false;
+  let walletInited = false;
+  let walletSummary = { balance: 0, earned_total: 0, spent_total: 0, last_activity_at: null };
+  let walletLedger = [];
+  let payMethods = [];              // 付款方式清單
+  let defaultMethodId = null;       // 預設方式
+
+  // 目前已載入清單中的預設付款方式 id（若尚未載入則回傳 null）
+  function currentDefaultMethodId(){
+    const m = payMethods?.find(x => x.is_default);
+    return m ? m.id : null;
+  }
+
+  async function ensureDefaultMethodId(){
+  const id = currentDefaultMethodId();
+  if (id) return id;
+  try{
+    const r = await fetch('/api/payment_methods', { credentials: 'include' }).then(r=>r.json());
+    const def = (r?.methods||[]).find(m=>m.is_default);
+    return def ? def.id : null;
+  }catch{ return null; }
+}
+
+  /* ===== Sidebar nav ===== */
+  const sideNav = document.getElementById('sideNav');
+  sideNav?.querySelectorAll('a[data-section]').forEach(a=>{
+    a.addEventListener('click', e=>{ e.preventDefault(); showSection(a.dataset.section); });
+  });
+  document.addEventListener('DOMContentLoaded', ()=>{
+    const v = "{{ view }}";
+    const target = (v && !/^\s*\{\{/.test(v)) ? v : 'home';  // 後備：樣板未替換時轉到 home
+    showSection(target);
+  });
+
+  function setActiveLink(id){
+    sideNav?.querySelectorAll('a[data-section]').forEach(a=>{
+      const key = a.dataset.section;
+      a.classList.toggle('active', key === id || (key==='map' && id==='mapSection'));
+    });
+  }
+  function showSection(id){
+    if (id==='map') id='mapSection';
+    document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+    (document.getElementById(id)||document.getElementById('home'))?.classList.add('active');
+    setActiveLink(id);
+    if (id==='profile') initProfile();
+    if (id==='trips') initTrips();
+    if (id==='mapSection') initMapReview();
+    if (id==='chart') initChart();
+    if (id==='ride') initRide();
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  // ===== Wallet renderer (ADD) ================================================
+async function initWallet(force=false){
+  if (walletInited && !force) return;
+  walletInited = true;
+  await refreshWalletSummary();
+  await loadWalletLedger();
+}
+
+async function refreshWalletSummary(){
+  try{
+    const r = await fetch('/api/wallet_summary', { credentials: 'include' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const ct = r.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await r.json() : JSON.parse(await r.text());
+
+    const s = data?.summary || data || {};
+    const balance = Number(
+      s.balance ?? s.balance_points ?? s.available ?? s.points ?? 0
+    );
+    const earned  = Number(s.earned_total ?? s.in_total ?? s.credited_total ?? 0);
+    const spent   = Number(s.spent_total  ?? s.out_total ?? s.deducted_total ?? s.redeemed_total ?? 0);
+    const lastAt  = s.last_activity_at || s.updated_at || s.ts || null;
+
+    document.getElementById('wBalance').textContent = balance;
+    document.getElementById('wEarned').textContent  = earned;
+    document.getElementById('wSpent').textContent   = spent;
+    document.getElementById('wLast').textContent    = lastAt ? new Date(lastAt).toLocaleString() : '—';
+  }catch(e){
+    console.warn('wallet_summary fail', e);
+    document.getElementById('wBalance').textContent = '0'; // 給個保底，不要一直是 —
+  }
+}
+
+async function loadWalletLedger(limit=50){
+  try{
+    const r = await fetch(`/api/wallet_ledger?limit=${limit}`, { credentials: 'include' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const ct = r.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await r.json() : JSON.parse(await r.text());
+    const items = data?.items || data?.ledger || data?.data || [];
+    walletLedger = items;
+    paintLedger(items);
+  }catch(e){
+    console.warn('wallet_ledger fail', e);
+    paintLedger([]); // 顯示「目前沒有交易紀錄」
+  }
+}
+
+// 覆蓋 paintLedger：固定使用 window.renderLedgerRow
+function paintLedger(list){
+  const wrap = document.getElementById('wLedger');
+  const cnt  = document.getElementById('lgCount');
+  if (!wrap) return;
+  const rowFn = window.renderLedgerRow || renderLedgerRow;
+  wrap.innerHTML = (list && list.length)
+    ? list.map(rowFn).join('')
+    : '<div class="muted" style="padding:12px">目前沒有交易紀錄</div>';
+  if (cnt) cnt.textContent = `(${list.length||0})`;
+  // 畫完馬上矯正（若被其他程式覆寫，就交給 MutationObserver 再補一槍）
+  _fixLedgerDOM(list || []);
+}
+
+// 覆蓋＆外掛到 window，避免被舊版覆蓋
+// 覆蓋 renderLedgerRow：加上中英文關鍵字＆更多欄位判斷
+function renderLedgerRow(tx){
+  // 1) 點數（相容不同鍵名）
+  const pts = Number(
+    tx.points ?? tx.amount_points ?? tx.delta_points ?? tx.change_points ?? tx.amount ?? 0
+  ) || 0;
+
+  // 2) 取關鍵字字串 + 行程 id（多來源）
+  const textify = v => (v==null ? '' : String(v)).trim();
+  const combined = [
+    tx.force_kind, tx.kind, tx.type, tx.category, tx.subtype,
+    tx.reason, tx.action, tx.note, tx.description
+  ].map(textify).join('|').toLowerCase();
+
+  const tripId =
+    tx.ref_trip_id ?? tx.trip_id ??
+    tx?.meta?.ref_trip_id ?? tx?.meta?.trip_id ?? tx?.meta?.order_trip_id ?? tx?.meta?.related_trip_id;
+
+  // 3) 關鍵字（中英都抓）
+  const refundKeys = ['refund','chargeback','reversal','退款','退回','退費','返還','補點','回補','折讓','作廢'];
+  const spendKeys  = ['ride','fare','payment','spend','debit','adjust_out','charge','扣點','車資','扣款','支付'];
+  const topupKeys  = ['topup','deposit','recharge','儲值','加值','充值','儲點'];
+
+  // 4) 類型判斷（更寬鬆）
+  const looksRefund =
+      refundKeys.some(k => combined.includes(k))          // 有退款語意
+   || !!tx?.meta?.refund_request_id                        // 有退款申請 id
+   || (!!tripId && pts > 0);                               // 有行程且正數回補
+
+  const looksSpend = !looksRefund && (
+      pts < 0
+   ||  spendKeys.some(k => combined.includes(k))
+   ||  String(tx.direction||'').toLowerCase() === 'out'
+  );
+
+  const looksTopup = !looksRefund && !looksSpend && (
+      pts > 0 && topupKeys.some(k => combined.includes(k))
+  );
+
+  // 5) 標題 / 圖示 / 金額正負
+  let title, glyphCls, glyph, signCls, sign;
+  if (looksRefund){
+    title = tripId ? '行程退款' : '退款入帳';
+    glyphCls = 'refund'; glyph = '↩︎'; signCls = 'pos'; sign = '+';
+  } else if (looksSpend){
+    title = '乘車扣點';
+    glyphCls = 'ride'; glyph = '🚕'; signCls = 'neg'; sign = '−';
+  } else if (looksTopup){
+    title = '儲值入帳';
+    glyphCls = 'plus'; glyph = '+'; signCls = 'pos'; sign = '+';
+  } else {
+    // 落網之魚：給個中性標題，避免誤判成儲值
+    title = pts >= 0 ? '入帳' : '扣點';
+    glyphCls = pts >= 0 ? 'plus' : 'ride';
+    glyph = pts >= 0 ? '+' : '🚕';
+    signCls = pts >= 0 ? 'pos' : 'neg';
+    sign = pts >= 0 ? '+' : '−';
+  }
+
+  const absPts = Math.abs(Math.round(pts));
+
+  // 6) 副標
+  const ts  = tx.created_at || tx.timestamp || tx.ts || tx.occurred_at || tx.inserted_at;
+  const bits = [];
+  if (ts) bits.push(new Date(ts).toLocaleString());
+  if (tripId) bits.push(`行程 #${tripId}`);
+  if (tx?.meta?.refund_request_id) bits.push(`退款單 #${tx.meta.refund_request_id}`);
+  const sub = bits.join(' · ');
+
+  return `
+    <div class="tile" data-kind="${esc(combined)}" data-trip="${esc(tripId||'')}">
+      <div class="glyph ${glyphCls}">${glyph}</div>
+      <div class="info">
+        <div class="title">${esc(title)}</div>
+        <div class="sub">${esc(sub)}</div>
+      </div>
+      <div class="amt ${signCls}">${sign}${absPts} 點</div>
+    </div>`;
+}
+// 也同步到 window，避免其他地方拿不到
+window.renderLedgerRow = renderLedgerRow;
+window.topupPoints = async function(raw){
+  const pts = Math.max(1, Math.floor(Number(raw||0)));
+  if (!Number.isFinite(pts)) { toast('請輸入正確的點數', false); return; }
+
+  const methodId = await ensureDefaultMethodId();
+  if (!methodId) { toast('請先新增並設為預設付款方式', false); return; }
+
+  try{
+    const res = await fetch('/api/topup', {
+      method:'POST',
+      credentials:'include',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ points: pts, method_id: methodId })
+    });
+    const j = await res.json().catch(()=>({}));
+    if (res.ok && j?.success){
+      toast('儲值成功');
+      document.querySelector('#input-topup-points').value = '';
+      await initWallet(true); // 立刻重抓 summary + ledger
+    }else{
+      toast(j?.error || `儲值失敗（${res.status}）`, false);
+    }
+  }catch(e){
+    toast('網路錯誤，稍後再試', false);
+  }
+};
+// ============================================================================
+  /* ===== Home hub behaviors ===== */
+  function initHome(){
+    document.getElementById('ctaRide')?.addEventListener('click', ()=> showSection('ride'));
+    document.getElementById('ctaMap') ?.addEventListener('click', ()=> showSection('map'));
+    document.getElementById('ctaTrips')?.addEventListener('click', ()=> showSection('trips'));
+
+    document.querySelectorAll('.q-card[data-jump]').forEach(card=>{
+      card.onclick = ()=> showSection(card.dataset.jump);
+    });
+
+    const promos = [
+      { tag:'會員日', title:'週三綠能日 85 折', sub:'環保出行一起省' },
+      { tag:'加碼',  title:'夜間加乘現折 NT$30', sub:'22:00–06:00 自動折扣' }
+    ];
+    const row = document.getElementById('promoRow');
+    if(row && !row.dataset.inited){
+      promos.forEach(p=>{
+        const div = document.createElement('div');
+        div.className='promo small';
+        div.innerHTML = `<span class="tag">${p.tag}</span><div style="font-weight:900">${p.title}</div><div class="muted">${p.sub}</div>`;
+        row.appendChild(div);
+      });
+      row.dataset.inited = '1';
+    }
+
+    fetch('/api/latest_trip').then(r=>r.json()).then(d=>{
+      const t = d && d.trip;
+       if(!t || isCancelledTrip(t)){ return; }
+      const box = document.getElementById('continueCard');
+      if(!t || !box) return;
+      const km = t.distance_km ? Number(t.distance_km).toFixed(1) : '—';
+      const fare = t.fare ? Math.round(t.fare) : '—';
+      box.style.display = '';
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div>
+            <div style="font-weight:900;color:#0f172a">上次行程</div>
+            <div class="muted">距離 ${km} km · 點數：${fare} · 狀態 ${t.status}</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn ghost small" id="btnSeeMap">在地圖查看</button>
+            <button class="btn small" id="btnRepeat">一鍵重叫</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btnSeeMap').onclick = ()=> showSection('map');
+      document.getElementById('btnRepeat').onclick = ()=>{
+        showSection('ride');
+        toast('已切到叫車頁，請在地圖點選目的地或選車後開始');
+      };
+    }).catch(()=>{});
+  }
+
+  // 包一層讓 home + wallet 在切換時自動 init
+  const _showSection = showSection;
+  showSection = function(id){
+    _showSection(id);
+    if(id==='home') initHome();
+    if(id==='wallet') initWallet();
+  };
+
+  /* ===== Helpers ===== */
+  function isCancelledTrip(t){
+  const s = String(t?.status || '').toLowerCase().trim();
+  // 盡量相容不同欄位／拼法
+  return s === 'cancelled' || s === 'canceled' || !!t?.is_cancelled || !!t?.cancelled_at || !!t?.canceled_at;
+}
+
+  const relTime = (ts)=>{
+    if(!ts) return '—';
+    const s=(Date.now()-new Date(ts).getTime())/1000;
+    if(s<60) return '剛剛'; const m=s/60,h=m/60,d=h/24;
+    if(m<60) return Math.floor(m)+' 分鐘前';
+    if(h<24) return Math.floor(h)+' 小時前';
+    if(d<30) return Math.floor(d)+' 天前';
+    const mo=d/30; if(mo<12) return Math.floor(mo)+' 個月前';
+    return Math.floor(mo/12)+' 年前';
+  };
+  const fmtn = (x, d=6)=> (x==null||x==='') ? '—' : Number(x).toFixed(d);
+  const mapLink = (lat,lng)=> `https://maps.google.com/?q=${lat},${lng}`;
+  const haversineKm = (lat1,lng1,lat2,lng2)=>{
+    const R=6371.0088;
+    const toRad = (d)=>d*Math.PI/180;
+    const dlat=toRad(lat2-lat1), dlng=toRad(lng2-lng1);
+    const a = Math.sin(dlat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dlng/2)**2;
+    return 2*R*Math.asin(Math.sqrt(a));
+  };
+  const estimateFare = (km)=> Math.round(BASE_FARE + PER_KM * (km||0));
+  const toast = (msg, ok=true)=>{
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = ok ? '#0b1220' : '#991b1b';
+    t.setAttribute('role','status'); t.setAttribute('aria-live','polite');
+    t.classList.add('show');
+    setTimeout(()=> t.classList.remove('show'), 1800);
+  };
+  function escapeHtml(str){
+    return String(str||'').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+  const esc = escapeHtml;
+
+  /* ===== Profile (edit/save) ===== */
+  let profileInited = false;
+  function initials(name=''){
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    if(parts.length>=2) return (parts[0][0]+parts[1][0]).toUpperCase();
+    return (parts[0]?.[0] || 'I').toUpperCase() + (parts[0]?.[1]||'N').toUpperCase();
+  }
+  function setAvatar(name){
+    const el = document.getElementById('pfAvatar');
+    if (el) el.textContent = initials(name);
+  }
+  function setViewSummary({name,email,phone}){
+    document.getElementById('pfName')?.appendChild(document.createTextNode('')); // 保底
+    document.getElementById('pfName').textContent = name;
+    document.getElementById('pfEmail').textContent = email;
+    document.getElementById('pfPhone').textContent = phone || '—';
+    setAvatar(name);
+  }
+  function setFormReadonly(ro){
+    ['name','email','phone'].forEach(id=>{
+      const i = document.getElementById(id);
+      if (i) i.readOnly = ro;
+    });
+    if (document.getElementById('btnEdit'))   document.getElementById('btnEdit').style.display = ro ? '' : 'none';
+    if (document.getElementById('btnSave'))   document.getElementById('btnSave').style.display = ro ? 'none' : '';
+    if (document.getElementById('btnCancel')) document.getElementById('btnCancel').style.display = ro ? 'none' : '';
+  }
+  function currentForm(){
+    return {
+      name: document.getElementById('name').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      phone: document.getElementById('phone').value.trim()
+    };
+  }
+  function validate(v){
+    let ok=true;
+    const show = (id,msg)=>{ const el=document.getElementById('err_'+id); if(!el) return; if(msg){ el.textContent=msg; el.style.display='block'; ok=false; } else { el.textContent=''; el.style.display='none'; } };
+    show('name', v.name.length<2 ? '姓名至少 2 個字' : '');
+    show('email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) ? 'Email 格式不正確' : '');
+    show('phone', (v.phone && v.phone.replace(/\D/g,'').length<8) ? '電話長度看起來不正確' : '');
+    return ok;
+  }
+  function bindDirtyCheck(initial){
+    const saveBtn = document.getElementById('btnSave');
+    const onChange = ()=>{
+      const cur = currentForm();
+      const changed = cur.name!==initial.name || cur.email!==initial.email || cur.phone!==initial.phone;
+      if (saveBtn) saveBtn.disabled = !changed || !validate(cur);
+    };
+    ['name','email','phone'].forEach(id=>{
+      const el = document.getElementById(id);
+      if (el) el.oninput = onChange;
+    });
+    onChange();
+  }
+  function initProfile(){
+    if(profileInited) return;
+    profileInited = true;
+
+    const initial = {
+      name: "{{ user.name }}",
+      email: "{{ user.email }}",
+      phone: "{{ user.phone }}"
+    };
+    setViewSummary(initial);
+    setAvatar(initial.name);
+    setFormReadonly(true);
+
+    const btnEdit = document.getElementById('btnEdit');
+    const btnSave = document.getElementById('btnSave');
+    const btnCancel = document.getElementById('btnCancel');
+
+    btnEdit.onclick = ()=>{
+      setFormReadonly(false);
+      bindDirtyCheck(initial);
+      document.getElementById('name').focus();
+    };
+    btnCancel.onclick = ()=>{
+      document.getElementById('name').value = initial.name;
+      document.getElementById('email').value = initial.email;
+      document.getElementById('phone').value = initial.phone;
+      ['err_name','err_email','err_phone'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; el.textContent=''; el.style.display='none'; });
+      setFormReadonly(true);
+    };
+    btnSave.onclick = async ()=>{
+      const payload = currentForm();
+      if(!validate(payload)) return;
+      btnSave.disabled = true; btnSave.textContent = '儲存中…';
+      try{
+        const res = await fetch('/api/profile', {
+          method:'PUT',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify(payload)
+        }).then(r=>r.json());
+        if(res && res.success){
+          const u = res.user || payload;
+          initial.name = u.name; initial.email = u.email; initial.phone = u.phone || '';
+          setViewSummary(u);
+          toast('已更新個人資料');
+          setFormReadonly(true);
+        }else{
+          toast(res?.error || '更新失敗', false);
+        }
+      }catch(e){
+        toast('網路錯誤，稍後再試', false);
+      }finally{
+        btnSave.textContent = '💾 儲存';
+        btnSave.disabled = true;
+      }
+    };
+
+    initPasswordCard();
+  }
+
+  /* ===== Change Password ===== */
+  function pwScore(pw){
+    const len = pw.length >= 8;
+    const lower = /[a-z]/.test(pw);
+    const upper = /[A-Z]/.test(pw);
+    const digit = /\d/.test(pw);
+    const sym   = /[^A-Za-z0-9]/.test(pw);
+    const kinds = [lower,upper,digit,sym].filter(Boolean).length;
+    const ok = len && kinds >= 3;
+    const score = Math.min(100, (len?40:0) + kinds*15 + Math.max(0,pw.length-8)*3);
+    return { ok, len, lower, upper, digit, sym, kinds, score };
+  }
+  function paintHints(s){
+    const wrap = document.getElementById('pwHints');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const add = (text, good)=> {
+      const span = document.createElement('span');
+      span.className = 'hint' + (good ? ' ok' : '');
+      span.textContent = text;
+      wrap.appendChild(span);
+    };
+    add('≥ 8 碼', s.len);
+    add('含小寫', s.lower);
+    add('含大寫', s.upper);
+    add('含數字', s.digit);
+    add('含符號', s.sym);
+    const bar = document.getElementById('pwFill');
+    if (bar) bar.style.width = (s.score||0) + '%';
+  }
+  function initPasswordCard(){
+    const cur = document.getElementById('pw_current');
+    const nw  = document.getElementById('pw_new');
+    const cf  = document.getElementById('pw_confirm');
+    const save= document.getElementById('pwSave');
+    const cancel = document.getElementById('pwCancel');
+    const errCur = document.getElementById('err_pw_current');
+    const errNew = document.getElementById('err_pw_new');
+    if (!cur || !nw || !cf || !save || !cancel) return;
+
+    const update = ()=>{
+      if (errCur){ errCur.style.display='none'; errCur.textContent=''; }
+      const s = pwScore(nw.value);
+      paintHints(s);
+      const same = nw.value && nw.value === cf.value;
+      const valid = s.ok && same && cur.value.length>0;
+      if (errNew){
+        errNew.style.display = (nw.value && !s.ok) ? '' : 'none';
+        errNew.textContent = (!s.ok) ? '新密碼需至少 8 碼且包含三種以上字元類型' : '';
+        if (nw.value && cf.value && !same){
+          errNew.style.display = '';
+          errNew.textContent = '兩次輸入的新密碼不一致';
+        }
+      }
+      save.disabled = !valid;
+    };
+    [cur,nw,cf].forEach(i=> i.addEventListener('input', update));
+
+    document.querySelectorAll('.pw-card .eye').forEach(btn=>{
+      btn.onclick = ()=>{
+        const id = btn.dataset.target;
+        const el = document.getElementById(id);
+        const t = el.type === 'password' ? 'text' : 'password';
+        el.type = t;
+        btn.textContent = (t==='text') ? '隱藏' : '顯示';
+      };
+    });
+
+    cancel.onclick = ()=>{
+      cur.value=''; nw.value=''; cf.value='';
+      const bar = document.getElementById('pwFill'); if (bar) bar.style.width='0%';
+      const hints = document.getElementById('pwHints'); if (hints) hints.innerHTML='';
+      if (errCur) errCur.style.display='none';
+      if (errNew) errNew.style.display='none';
+      save.disabled = true;
+    };
+
+    save.onclick = async ()=>{
+      save.disabled=true; save.textContent='處理中…';
+      if (errCur){ errCur.style.display='none'; }
+      try{
+        const res = await fetch('/api/change_password', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ current_password: cur.value, new_password: nw.value })
+        }).then(r=>r.json());
+        if(res && res.success){
+          toast('已更新密碼');
+          cancel.click();
+        }else{
+          const msg = res?.error || '更新失敗';
+          if (String(msg).toLowerCase().includes('current') && errCur){
+            errCur.textContent = '目前密碼不正確';
+            errCur.style.display = '';
+          }
+          toast(msg, false);
+        }
+      }catch(e){
+        toast('網路錯誤，稍後再試', false);
+      }finally{
+        save.textContent='🔒 變更密碼';
+        update();
+      }
+    };
+
+    update();
+  }
+
+  // ====== 退款：工具方法 ======
+function refundStatusBadge(st){
+  const s=String(st||'').toLowerCase();
+  const map={
+    pending:'rf-pending', approved:'rf-approved', rejected:'rf-rejected', on_hold:'rf-on_hold'
+  };
+  const cls = map[s] || 'rf-on_hold';
+  const txt = {
+    pending:'待處理', approved:'已退款', rejected:'已拒絕', on_hold:'暫緩'
+  }[s] || s;
+  return `<span class="badge ${cls}">退款：${txt}</span>`;
+}
+// 可退條件：完成 7 天內（後端仍會最終判斷）
+function isRefundEligible(trip){
+  const s = String(trip?.status||'').toLowerCase();
+  if(s!=='completed') return false;
+  const endAt = new Date(trip.completed_at || trip.ended_at || trip.dropoff_at || trip.updated_at || trip.requested_at);
+  const days = (Date.now()-endAt.getTime())/86400000;
+  // 若沒有完成時間，放寬由後端判斷；此處給 UI 按鈕
+  return isFinite(days) ? days <= 7 : true;
+}
+
+// 退款彈窗 context
+let refundCtx = { tripId:null, amount:0 };
+
+function openRefundModalForTrip(trip){
+  refundCtx.tripId = trip.trip_id;
+  // 依你卡片已算的 fare 帶入
+  const km = (trip.distance_km!=null) ? Number(trip.distance_km) : (
+    (trip.pickup_lat && trip.dropoff_lat) ? haversineKm(+trip.pickup_lat, +trip.pickup_lng, +trip.dropoff_lat, +trip.dropoff_lng) : 0
+  );
+  const fare = trip.fare!=null ? Math.round(+trip.fare) : estimateFare(km);
+  refundCtx.amount = fare;
+
+  document.getElementById('rfAmount').textContent = `估計退款點數：${fare}`;
+  document.getElementById('rfReasonSel').value = 'service_issue';
+  document.getElementById('rfReasonText').value = '';
+  document.getElementById('refundModal')?.classList.add('open');
+  document.getElementById('refundModal')?.setAttribute('aria-hidden','false');
+  document.getElementById('rfReasonText').focus();
+}
+
+async function submitRefund(tripId, points, reason) {
+  const btn = document.getElementById('rfSubmit');
+  const reasonSel = document.getElementById('rfReasonSel').value;
+  const reasonTxt = document.getElementById('rfReasonText').value.trim();
+
+  const id = refundCtx?.tripId || tripId;
+  if (!id) return;
+  if (!reasonSel && !reasonTxt) { alert('請填寫原因'); return; }
+
+  // 準備 payload
+  const payload = {
+    trip_id: Number(id),
+    reason: (reasonSel || 'other') + (reasonTxt ? `｜${reasonTxt}` : '')
+  };
+  const pts = Math.round(Number(points));
+  if (Number.isFinite(pts) && pts > 0) {
+    // 後端同時接受 points / amount_points 兩種鍵
+    payload.points = pts;
+  }
+
+  btn.disabled = true; btn.textContent = '送出中…';
+  try {
+    const res = await fetch('/api/refund_request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload)
+    });
+
+    const j = await res.json().catch(() => ({}));
+
+    if (res.ok && j && j.success) {
+      // 更新該卡片下面的退款列為「pending」
+      const row = document.getElementById('rf-' + id);
+      if (row) {
+        row.innerHTML = `
+          <div class="refund-actions">
+            ${refundStatusBadge('pending')}
+            <span class="refund-note">已送出退款申請</span>
+          </div>`;
+      }
+      // 若你有清單就順便刷新
+      if (typeof refreshRefundList === 'function') {
+        refreshRefundList();
+      }
+      toast('已送出退款申請');
+      document.getElementById('rfCancel')?.click();
+      return;
+    }
+
+    // 非 2xx 的錯誤訊息
+    if (res.status === 409) {
+      alert('你已送出過此行程的退款申請（pending / on_hold），請勿重複送出。');
+    } else if (res.status === 404) {
+      alert('找不到行程，請重新整理後再試。');
+    } else if (res.status === 401) {
+      alert('登入逾時，請重新登入後再試。');
+    } else {
+      alert(j?.error || `送出失敗（${res.status}）`);
+    }
+  } catch (e) {
+    alert('網路異常，請稍後再試');
+  } finally {
+    btn.disabled = false; btn.textContent = '送出申請';
+  }
+  // 送出成功後（ADD）
+if (document.getElementById('wallet')?.classList.contains('active')) {
+  await initWallet(true); // 強制重抓 summary + ledger
+}
+}
+
+// ====== 取代原本的 initTrips，加入退款列 ======
+function initTrips(){
+  const container = document.getElementById('tripsList');
+  if (!container) return;
+  container.innerHTML = '';
+  Promise.all([
+    fetch('/api/trips').then(r=>r.json()),
+    fetch('/api/reviews').then(r=>r.json()),
+    // 嘗試取回各行程退款狀態（可選，後端若未提供會忽略）
+    fetch('/api/my_refunds').then(r=>r.ok?r.json():{items:[]}).catch(()=>({items:[]}))
+  ]).then(([tData, rData, rfData])=>{
+    const reviewsByTrip = new Map((rData.reviews||[]).map(r=>[r.trip_id, r]));
+    const refundsByTrip = new Map((rfData.items||[]).map(x=>[x.trip_id, x])); // x.status: pending/approved/rejected/on_hold
+    const trips = (tData.trips || []).filter(t => !isCancelledTrip(t));
+    if (!trips.length){
+      container.innerHTML = '<div class="card"><p class="muted">目前尚無行程。</p></div>';
+      return;
+    }
+
+    trips.forEach(trip=>{
+      const px=+trip.pickup_lat, py=+trip.pickup_lng, dx=+trip.dropoff_lat, dy=+trip.dropoff_lng;
+      const when = new Date(trip.requested_at);
+      const km = trip.distance_km ? Number(trip.distance_km) :
+                 (isFinite(px)&&isFinite(py)&&isFinite(dx)&&isFinite(dy) ? haversineKm(px,py,dx,dy) : 0);
+      const fare = trip.fare!=null ? Math.round(+trip.fare) : estimateFare(km);
+
+      // 評論
+      const has = reviewsByTrip.get(trip.trip_id);
+      const statusBadge = trip.status==='completed' ? 's-ok' : (trip.status==='ongoing' ? 's-go' : 's-ng');
+      const statusText = trip.status;
+
+      // 退款狀態（若後端帶在 trip.refund_status 也支援）
+      const rfObj = refundsByTrip.get(trip.trip_id) || null;
+      const rfStatus = (trip.refund_status || rfObj?.status || '').toLowerCase();
+      const eligible = isRefundEligible(trip) && !rfStatus;
+
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      card.innerHTML = `
+        <div class="trip-head">
+          <div class="trip-title">行程紀錄 <span class="badge ${statusBadge}">${esc(statusText)}</span></div>
+          <div class="time">${esc(relTime(when))} · ${esc(when.toLocaleString())}</div>
+        </div>
+
+        <div class="row-gap">
+          <span class="pill">📍 出發：${esc(fmtn(px))}, ${esc(fmtn(py))} <a class="muted" target="_blank" rel="noopener" href="${mapLink(px,py)}">地圖</a></span>
+          <span class="pill">🚩 目的地：${esc(fmtn(dx))}, ${esc(fmtn(dy))} <a class="muted" target="_blank" rel="noopener" href="${mapLink(dx,dy)}">地圖</a></span>
+        </div>
+
+        <div class="row-gap">
+          ${km ? `<span class="pill">🧭 距離：約 ${esc(km.toFixed(1))} km</span>` : ''}
+          <span class="pill">💰 點數：${esc(String(fare))}</span>
+        </div>
+
+        <!-- 評論列（保留原有邏輯） -->
+        <div class="review-row" id="rv-${trip.trip_id}">
+          ${
+            has
+            ? `<div class="comment-snippet"><span class="stars">${'★'.repeat(+has.rating)}${'☆'.repeat(5-+has.rating)}</span> · ${has.comment ? esc(has.comment) : '（僅評分）'}</div>
+               <a class="btn ghost small" href="/reviews">查看我的評論</a>`
+            : `<span class="muted">尚未評論這趟行程</span>
+               <button class="btn small" onclick="openReviewModal(${trip.trip_id})">✍️ 寫評論</button>`
+          }
+        </div>
+
+        <!-- 退款列（新） -->
+        <div class="review-row" id="rf-${trip.trip_id}">
+          ${
+            rfStatus
+            ? `<div class="refund-actions">${refundStatusBadge(rfStatus)}<span class="refund-note">${rfObj?.reason ? esc(rfObj.reason) : ''}</span></div>`
+            : eligible
+              ? `<div class="refund-actions">
+                   <span class="refund-note">完成 7 天內可申請退款 · 實際以審核為準</span>
+                   <button class="btn small" onclick='openRefundModalForTrip(${JSON.stringify(trip).replace(/</g,'\\u003c')})'>💸 申請退款</button>
+                 </div>`
+              : `<span class="muted">不可退款（未完成或超過時限）</span>`
+          }
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  });
+}
+
+  /* ===== Review modal ===== */
+  const modal = document.getElementById('reviewModal');
+  const starPick = document.getElementById('starPick');
+  const revText = document.getElementById('revText');
+  const counter = document.getElementById('revCounter');
+  const btnSubmit = document.getElementById('btnSubmit');
+  const btnCancel = document.getElementById('btnCancel');
+
+  function openReviewModal(tripId){
+    if (!modal || !starPick || !revText || !counter) return;
+    currentTripId = tripId; currentRating = 0; revText.value=''; counter.textContent='0 / 200';
+    starPick.querySelectorAll('.starbtn').forEach(b=>b.classList.remove('active','preview'));
+    paintStars(0);
+    modal.classList.add('open'); modal.setAttribute('aria-hidden','false');
+    revText.focus();
+  }
+  window.openReviewModal = openReviewModal;
+
+
+  function paintStars(temp=0){
+    if (!starPick) return;
+    const val = temp || currentRating || 0;
+    starPick.querySelectorAll('.starbtn').forEach(b=>{
+      const on = +b.dataset.v <= val;
+      b.classList.toggle('active', on);
+      b.classList.toggle('preview', !temp ? false : (+b.dataset.v <= temp));
+      b.textContent = on ? '★' : '☆';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('role','radio');
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    starPick.setAttribute('role','radiogroup');
+  }
+
+  if (modal && starPick && revText && counter && btnSubmit && btnCancel){
+    // 點擊選定
+    starPick.addEventListener('click', e=>{
+      const btn = e.target.closest('.starbtn'); if(!btn) return;
+      currentRating = +btn.dataset.v;
+      paintStars();
+    });
+
+    // 滑過即時預覽
+    let rafId=null;
+    starPick.addEventListener('mousemove', e=>{
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(()=>{
+        const btn = e.target.closest('.starbtn');
+        paintStars(btn ? +btn.dataset.v : 0);
+      });
+    });
+    starPick.addEventListener('mouseleave', ()=> paintStars());
+
+    // 鍵盤操作（左右鍵調整、空白/Enter 確認）
+    starPick.querySelectorAll('.starbtn').forEach(b=>{
+      b.addEventListener('keydown', e=>{
+        if(e.key==='ArrowRight'){ currentRating = Math.min(5, (currentRating||0)+1); paintStars(); }
+        if(e.key==='ArrowLeft'){  currentRating = Math.max(1, (currentRating||0)-1); paintStars(); }
+        if(e.key===' ' || e.key==='Enter'){ e.preventDefault(); paintStars(); }
+      });
+    });
+    revText.addEventListener('input', ()=> counter.textContent = `${revText.value.length} / 200`);
+    btnCancel.addEventListener('click', ()=>{ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); });
+
+    btnSubmit.addEventListener('click', ()=>{
+      if (!currentTripId || !currentRating){
+        alert('請選擇星等'); return;
+      }
+      btnSubmit.disabled = true; btnSubmit.textContent = '送出中…';
+      fetch('/api/review', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ trip_id: currentTripId, rating: currentRating, comment: revText.value.trim() })
+      })
+      .then(r=>r.json())
+      .then(res=>{
+        btnSubmit.disabled=false; btnSubmit.textContent='送出評論';
+        if(res && res.success){
+          modal.classList.remove('open');
+          const row = document.getElementById('rv-'+currentTripId);
+          if (row){
+            row.innerHTML = `
+              <div class="comment-snippet"><span class="stars">${'★'.repeat(currentRating)}${'☆'.repeat(5-currentRating)}</span> · ${esc(revText.value.trim() || '（僅評分）')}</div>
+              <a class="btn ghost small" href="/reviews">查看我的評論</a>
+            `;
+          }
+        }else{
+          alert('送出失敗，請稍後再試');
+        }
+      })
+      .catch(()=>{ btnSubmit.disabled=false; btnSubmit.textContent='送出評論'; alert('送出失敗，請檢查網路'); });
+    });
+    modal.addEventListener('click', e=>{ if(e.target===modal) btnCancel.click(); });
+  }
+
+  /* ===== Map Review ===== */
+  async function initMapReview(){
+    if (mapInstance){ mapInstance.off(); mapInstance.remove(); }
+
+    const d = await fetch('/api/latest_trip').then(r=>r.json());
+    const t = d && d.trip;
+    if(!t || isCancelledTrip(t)){ alert('沒有最近行程'); return; }
+
+    const start = [Number(t.pickup_lat),  Number(t.pickup_lng)];
+    const end   = [Number(t.dropoff_lat), Number(t.dropoff_lng)];
+
+    mapInstance = L.map('mapCanvas', { zoomControl:true }).setView(start, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                { attribution:'© OSM' }).addTo(mapInstance);
+
+    const iconA = L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/190/190411.png',iconSize:[28,28]});
+    const iconB = L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/252/252025.png',iconSize:[28,28]});
+    L.marker(start,{icon:iconA}).addTo(mapInstance).bindPopup('📍 起點');
+    L.marker(end,{icon:iconB}).addTo(mapInstance).bindPopup('🚩 終點');
+
+    const path = await fetchRouteLatLngs(start, end);
+
+    const same = (a,b)=> Math.abs(a-b) < 1e-5;
+    const isFallback = path.length === 2 &&
+                      same(path[0][0], start[0]) && same(path[0][1], start[1]) &&
+                      same(path[1][0], end[0])   && same(path[1][1], end[1]);
+
+    const line = L.polyline(path, isFallback
+      ? { color:'#94a3b8', weight:4, opacity:.8, dashArray:'6,6' }
+      : { color:'#22c55e', weight:5, opacity:.9 }
+    ).addTo(mapInstance);
+
+    mapInstance.fitBounds(line.getBounds(), { padding:[30,30] });
+
+    const km = (()=>{ let s=0; for(let i=1;i<path.length;i++){
+      s += haversineKm(path[i-1][0], path[i-1][1], path[i][0], path[i][1]);
+    } return s; })();
+    const eta = etaMinutes && !isNaN(km) ? etaMinutes(km) : null;
+    const note = L.control({position:'topright'});
+    note.onAdd = () => {
+      const div = L.DomUtil.create('div','leaflet-bar');
+      div.style.cssText='background:#0b1220;color:#e5fbe9;padding:8px 10px;border-radius:10px';
+      div.textContent = `路徑長度：約 ${km.toFixed(2)} km${eta?` · 約 ${eta} 分鐘`:''}${isFallback?' · (直線估算)':''}`;
+      return div;
+    };
+    note.addTo(mapInstance);
+  }
+
+  /* ===== Chart ===== */
+  function initChart(){
+    if(chartInstance) chartInstance.destroy();
+    fetch('/api/trip_stats_monthly').then(r=>r.json()).then(d=>{
+      const ctx=document.getElementById('tripChart').getContext('2d');
+      const grad=ctx.createLinearGradient(0,0,0,320); grad.addColorStop(0,'rgba(34,197,94,.9)'); grad.addColorStop(1,'rgba(34,197,94,.18)');
+      const total=d.data.reduce((a,b)=>a+b,0), diff=d.data.length>=2?d.data.at(-1)-d.data.at(-2):0;
+      document.getElementById('chartSummary').textContent=`總叫車 ${total} 次 · 最近月變化 ${diff>=0?'+':''}${diff}`;
+      chartInstance=new Chart(ctx,{type:'bar',
+        data:{labels:d.labels,datasets:[{label:'每月叫車次數',data:d.data,backgroundColor:grad,borderColor:'#22c55e',borderWidth:1.5,borderRadius:10,barPercentage:.6,categoryPercentage:.6}]},
+        options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#0b1220',padding:10,cornerRadius:8}},
+                 scales:{x:{grid:{display:false},ticks:{color:'#475569'},title:{display:true,text:'月份'}},
+                         y:{beginAtZero:true,grid:{color:'rgba(148,163,184,.2)'},ticks:{stepSize:1,color:'#475569'},title:{display:true,text:'次數'}}}}
+      });
+    });
+  }
+
+  /* ===== Ride ===== */
+  const SPEED_TO_PICKUP_KPH = 60;
+  const SPEED_TO_DEST_KPH   = 55;
+  const ANIM_TICK_MS        = 60;
+  let activeTripId = null;
+  let boarded = false;
+  let meMarker = null;
+  let followingMe = false;
+  let rideSession = 0;        // 每開/重啟一次行程就+1，用來失效舊的計時器/callback
+  let startingRide = false;   // 防雙擊/連點
+  let cancelAnimToPickup = null;
+  let cancelAnimToDropoff = null;
+
+  function etaMinutes(km, kph = SPEED_TO_PICKUP_KPH){
+    if (!km || isNaN(km)) return null;
+    return Math.max(1, Math.round((km / kph) * 60));
+  }
+  function setStep(idx, ok){
+    const el = document.getElementById('s'+idx);
+    if (!el) return;
+    el.classList.toggle('ok', !!ok);
+    const dot = el.querySelector('.dot');
+    if (dot) dot.textContent = ok ? '✓' : idx;
+  }
+  function updateChosenSummary(){
+    const el = document.getElementById('chosenSummary');
+    if (!el) return;
+
+    if (!pickupCoords || !dropoffCoords){
+      el.textContent = selectedVehicle
+        ? `已選：${selectedVehicle.plate_number} · ${selectedVehicle.model || ''} · 等待選擇目的地`
+        : '尚未選擇車輛';
+      return;
+    }
+
+    const tripKm = haversineKm(pickupCoords[0], pickupCoords[1], dropoffCoords[0], dropoffCoords[1]);
+    const price  = estimateFare(tripKm);
+    const base   = `預估：${tripKm.toFixed(2)} km · 點數：${price}`;
+
+    if (!selectedVehicle){
+      el.textContent = base + ' · 請選擇車輛';
+      return;
+    }
+
+    const ratingTxt = (selectedVehicle.avg_rating!=null
+                      ? `★${Number(selectedVehicle.avg_rating).toFixed(2)}／${selectedVehicle.review_count||0}則`
+                      : '評分—');
+    const details = [
+      `車牌 ${selectedVehicle.plate_number}`,
+      `車行 ${selectedVehicle.owner_name || '—'}`,
+      `電量 ${selectedVehicle.current_charge_percent ?? '—'}%`,
+      ratingTxt,
+      selectedVehicle.owner_phone ? `☎ ${selectedVehicle.owner_phone}` : null,
+      selectedVehicle.eta ? `約 ${selectedVehicle.eta} 分鐘到達` : null
+    ].filter(Boolean).join(' · ');
+
+    el.textContent = `已選：${details} · ${base}`;
+  }
+
+  let _setDropoffReq = 0;
+
+  async function setDropoff(latlng){
+    dropoffCoords = [latlng.lat, latlng.lng];
+
+    if (!dropoffMarker){
+      dropoffMarker = L.marker(dropoffCoords, {
+        icon: L.icon({ iconUrl:'https://cdn-icons-png.flaticon.com/512/684/684908.png', iconSize:[25,25] }),
+        interactive:false
+      }).addTo(rideMapInstance).bindPopup('🚩 目的地').openPopup();
+    }else{
+      dropoffMarker.setLatLng(dropoffCoords);
+    }
+
+    setStep(2, true);
+    updateChosenSummary();
+    renderList();
+    tryEnable();
+
+    const myTurn = ++_setDropoffReq;
+    try{
+      const preview = await fetchRouteLatLngs(pickupCoords, dropoffCoords);
+      if (myTurn !== _setDropoffReq) return;
+      if (isRideRunning || !routeLayerGroup) return;
+      routeLayerGroup.clearLayers();
+      const previewLine = L.polyline(preview, {
+        color:'#22c55e', weight:5, opacity:.7, dashArray:'8,6'
+      }).addTo(routeLayerGroup);
+      rideMapInstance.fitBounds(previewLine.getBounds(), { padding:[30,30] });
+      toast('已更新目的地');
+    }catch{}
+  }
+
+// 取錢包餘額（會更新本地快取與時間戳）
+// 取錢包餘額（成功才更新快取；失敗回 null，不要當 0）
+async function fetchWalletBalance(force = false, { timeoutMs = 4500 } = {}) {
+  const hasCache = Number.isFinite(Number(walletSummary?.balance)) && walletSummary?._ts;
+  if (!force && hasCache) return Number(walletSummary.balance);
+
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+
+    // 加一個 cache buster，確保任何中間層都不會送舊值
+    const res = await fetch('/api/wallet_summary?_=' + Date.now(), {
+      signal: ctrl.signal,
+      headers: { 'Accept': 'application/json' }
+    });
+
+    clearTimeout(tid);
+    if (!res.ok) throw new Error('bad status ' + res.status);
+
+    const ct = res.headers.get('content-type') || '';
+    if (!/application\/json/i.test(ct)) throw new Error('non-json');
+
+    const data = await res.json();
+
+    // 同時支援多種鍵名
+    const raw =
+      data?.balance ??
+      data?.balance_points ??
+      data?.wallet?.balance ??
+      data?.wallet_balance ??
+      data?.summary?.balance;
+
+    const b = Number(raw);
+    if (!Number.isFinite(b)) throw new Error('invalid balance');
+
+    // ✅ 只有成功時才更新本地快取與時間戳
+    walletSummary.balance = b;
+    walletSummary._ts = Date.now();
+    return b;
+  } catch {
+    // 讀不到就回 null（上層會做樂觀處理與二次確認）
+    return null;
+  }
+}
+
+// 叫車前先判斷點數：雙重驗證避免「初始 0/失敗」誤判
+async function guardBalanceThenStart(){
+  if (startingRide || isRideRunning) return;
+
+  if (!pickupCoords || !dropoffCoords || !selectedVehicle){
+    toast('請先選目的地與車輛', false);
+    return;
+  }
+
+  const km   = haversineKm(pickupCoords[0], pickupCoords[1], dropoffCoords[0], dropoffCoords[1]);
+  const fare = estimateFare(km);
+
+  // Step 1: 頁面剛刷新 → 無論如何先現抓一次
+  let balance = await fetchWalletBalance(true);
+
+  // 如果完全抓不到餘額，就不要擋流程，改成樂觀叫車（後端會再檢查/扣款）
+  if (balance === null) {
+    toast('暫時讀取餘額失敗，先為你派車，抵達後再扣款', true);
+    startingRide = true;
+    await runRide();
+    return;
+  }
+
+  // Step 2: 若判斷不足，再等 200~300ms 二次確認（避開第一次回 0 或延遲）
+  if (balance < fare) {
+    await new Promise(r => setTimeout(r, 250));
+    const again = await fetchWalletBalance(true);
+    if (again !== null) balance = again;
+  }
+
+  if (balance >= fare){
+    startingRide = true;
+    await runRide();
+    return;
+  }
+
+  // 真的不足才導去儲值
+  const missing = Math.ceil(fare - balance);
+  toast(`點數不足（需 ${fare}，目前 ${balance}），請先儲值 ${missing} 點`, false);
+  if (typeof window.openTopupModalWallet === 'function'){
+    window.openTopupModalWallet(missing);
+  } else {
+    showSection('wallet');
+  }
+}
+
+// 取消叫車：停止動畫/計時、關閉彈窗、通知後端（若已有 trip_id）、收回 UI
+async function cancelRide(reason = 'user_cancel'){
+  const cancelBtn = document.getElementById('cancelRideBtn');
+  const startBtn  = document.getElementById('startRideBtn');
+  const statusEl  = document.getElementById('rideStatus');
+
+  // UI：進入取消中
+  if (cancelBtn){ cancelBtn.disabled = true; cancelBtn.textContent = '取消中…'; }
+
+  try{
+    // 1) 停掉任何進行中的動畫/計時
+    try{ window.cancelAnimToPickup?.(); }catch{}
+    try{ window.cancelAnimToDropoff?.(); }catch{}
+    window.cancelAnimToPickup = null;
+    window.cancelAnimToDropoff = null;
+    if (window.pickupReminderTid){ clearTimeout(window.pickupReminderTid); window.pickupReminderTid = null; }
+
+    // 關上車確認對話框
+    document.getElementById('boardModal')?.classList.remove('open');
+
+    // 2) 通知後端（若已有 trip id）
+    if (window.activeTripId){
+      let ok = false;
+      try{
+        // 先試 REST 風格：POST /api/trips/:id/cancel
+        const r = await fetch(`/api/trips/${window.activeTripId}/cancel`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ reason })
+        });
+        ok = r.ok;
+      }catch{}
+      if (!ok){
+        // 備援：POST /api/cancel_trip { trip_id }
+        try{
+          const r2 = await fetch('/api/cancel_trip', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ trip_id: window.activeTripId, reason })
+          });
+          ok = r2.ok;
+        }catch{}
+      }
+    }
+
+    // 3) 視覺清理：路線與車輛 marker（保留你選的車與目的地，方便重叫）
+    try{ window.routeLayerGroup?.clearLayers(); }catch{}
+    if (window.carMarker){ try{ window.carMarker.remove(); }catch{} window.carMarker = null; }
+
+    // 4) 重設狀態旗標
+    window.isRideRunning = false;
+    window.startingRide  = false;
+    window.boarded       = false;
+    window.activeTripId  = null;
+
+    // 5) UI 收尾：提示、按鈕、狀態列
+    if (statusEl) statusEl.textContent = '本次叫車已取消';
+    if (cancelBtn){ cancelBtn.style.display='none'; cancelBtn.disabled=false; cancelBtn.textContent='取消叫車'; }
+    // 若你有 tryEnable() 就呼叫它；否則用下行回復「立即叫車」可點狀態
+    if (typeof window.tryEnable === 'function') { tryEnable(); }
+    else if (startBtn) startBtn.disabled = !(window.selectedVehicle && window.pickupCoords && window.dropoffCoords);
+
+    toast('已取消叫車');
+
+    // 6) 若有餘額/行程需要刷新（可忽略失敗）
+    try{ await fetchWalletBalance(true); }catch{}
+    try{ initTrips(); }catch{}
+  } finally {
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    window.isRideRunning = false;
+    window.startingRide  = false;
+
+    // 可選：恢復「立即叫車」按鈕的可用狀態
+    if (typeof tryEnable === 'function') tryEnable();
+    else if (startBtn) startBtn.disabled = !(selectedVehicle && pickupCoords && dropoffCoords);
+  }
+}
+
+  function initRide(){
+  // === 讓上一趟所有 callback / timeout / 動畫失效 ===
+  window.rideSession = (typeof window.rideSession === 'number' ? window.rideSession : 0) + 1;
+
+  // 停掉上一趟可能殘留的動畫
+  try{ window.cancelAnimToPickup?.(); }catch{}  window.cancelAnimToPickup = null;
+  try{ window.cancelAnimToDropoff?.(); }catch{} window.cancelAnimToDropoff = null;
+
+  // 清掉尚未上車提醒
+  if (pickupReminderTid){ clearTimeout(pickupReminderTid); pickupReminderTid = null; }
+
+  // 關彈窗
+  const dlg = document.getElementById('boardModal');
+  if (dlg){ dlg.classList.remove('open'); dlg.setAttribute('aria-hidden','true'); }
+
+  const btnBoarded = document.getElementById('btnBoarded');
+  if (btnBoarded) btnBoarded.disabled = false;
+  // 復位旗標
+  activeTripId = null;
+  boarded = false;
+  isRideRunning = false;
+  startingRide = false;
+  followingMe = false;
+
+  // 移除舊圖層/地圖
+  if (routeLayerGroup){ try{ routeLayerGroup.remove(); }catch{} routeLayerGroup = null; }
+  if (rideMapInstance){ try{ rideMapInstance.off('click'); rideMapInstance.remove(); }catch{} }
+
+  // 清除舊 marker 與狀態
+  vehicles = []; selectedVehicle = null; pickupCoords = null; dropoffCoords = null;
+  vehicleMarkers.forEach(m=>{ try{ m.remove(); }catch{} }); vehicleMarkers = [];
+  if (dropoffMarker){ try{ dropoffMarker.remove(); }catch{} dropoffMarker = null; }
+  if (meMarker){ try{ meMarker.remove(); }catch{} meMarker = null; }
+  if (carMarker){ try{ carMarker.remove(); }catch{} carMarker = null; }
+  clearInterval(intervalId);
+
+  // 重設 UI
+  const statusEl = document.getElementById('rideStatus');
+  if (statusEl) statusEl.textContent = '';
+  const startBtn = document.getElementById('startRideBtn');
+  if (startBtn) startBtn.disabled = true;
+  const chosen = document.getElementById('chosenSummary');
+  if (chosen) chosen.textContent = '尚未選擇車輛';
+  ['s1','s2','s3'].forEach(id => document.getElementById(id)?.classList.remove('ok'));
+
+  // 重新建立地圖
+  rideMapInstance = L.map('rideMap').setView([25.034, 121.565], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' })
+    .addTo(rideMapInstance);
+  routeLayerGroup = L.layerGroup().addTo(rideMapInstance);
+
+  // 取得定位
+  if (navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(pos=>{
+      pickupCoords = [pos.coords.latitude, pos.coords.longitude];
+      rideMapInstance.setView(pickupCoords, 15);
+
+      L.marker(pickupCoords, { interactive:false })
+        .addTo(rideMapInstance).bindPopup('📍 您在這裡').openPopup();
+
+      if (meMarker) { try{ meMarker.remove(); }catch{} }
+      meMarker = L.marker(pickupCoords, { interactive:false }).addTo(rideMapInstance);
+
+      setStep(1, true);
+      loadVehicles();
+      // 暖快取，避免第一次按就遇到未載入
+      fetchWalletBalance(true).catch(()=>{});
+    }, ()=>alert('請允許定位權限'), { enableHighAccuracy:true, timeout:8000, maximumAge:10000 });
+  }
+
+  // 點地圖選目的地（行駛中忽略）
+  rideMapInstance.on('click', e=>{
+    if (isRideRunning) return;
+    if (!pickupCoords) { toast('尚未取得定位', false); return; }
+    setDropoff(e.latlng);
+  });
+
+  // 叫車與清除目的地
+  if (startBtn) startBtn.onclick = guardBalanceThenStart;
+  const clearBtn = document.getElementById('clearDropBtn');
+  if (clearBtn){
+    clearBtn.onclick = ()=>{
+      if (isRideRunning) return;
+      dropoffCoords = null;
+      if (dropoffMarker){ try{ dropoffMarker.remove(); }catch{} dropoffMarker = null; }
+      routeLayerGroup && routeLayerGroup.clearLayers();
+      setStep(2, false);
+      updateChosenSummary();
+      renderList();
+      tryEnable();
+    };
+  }
+    // 綁定取消叫車按鈕（預設隱藏）
+  const cancelBtn = document.getElementById('cancelRideBtn');
+  if (cancelBtn){
+    cancelBtn.style.display = 'none';
+    cancelBtn.disabled = false;
+    // 想加二次確認就改成：()=>{ if(confirm('確定要取消本次叫車嗎？可能會有手續費')) cancelRide(); }
+    cancelBtn.onclick = cancelRide;
+  }
+}
+
+  // ---- 防競態序號（避免舊回應覆蓋新資料）
+let _vehReqSeq = 0;
+
+async function loadVehicles(){
+  if (!pickupCoords || !rideMapInstance) return;
+  const seq = ++_vehReqSeq;
+  try{
+    const d = await fetch(`/api/available_vehicles?lat=${pickupCoords[0]}&lng=${pickupCoords[1]}`)
+      .then(r=>r.json());
+    // 只接受最新一筆回應
+    if (seq !== _vehReqSeq) return;
+
+    // 過濾掉缺緯度或距離的資料、並依距離排序
+    vehicles = (d.vehicles || [])
+      .filter(v => Number.isFinite(+v.location_lat) && Number.isFinite(+v.location_lng))
+      .sort((a,b)=>(+a.distance_km||Infinity) - (+b.distance_km||Infinity));
+
+    renderMarkers();
+    renderList();
+  }catch(e){
+    console.error('[loadVehicles] failed', e);
+    vehicles = [];
+    renderMarkers();
+    renderList();
+  }
+}
+
+function renderMarkers(){
+  if (!rideMapInstance) return;
+  vehicleMarkers.forEach(m=>m.remove());
+  vehicleMarkers = [];
+
+  vehicles.forEach((v,i)=>{
+    const lat = +v.location_lat, lng = +v.location_lng;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const ratingNum = Number.isFinite(+v.avg_rating) ? Number(v.avg_rating).toFixed(2) : '—';
+    const reviewCnt = Number.isFinite(+v.review_count) ? (+v.review_count) : 0;
+    const distTxt   = Number.isFinite(+v.distance_km) ? (+v.distance_km).toFixed(2) : '—';
+
+    const popup = `
+      <b>${esc(v.plate_number||'')}</b> · ${esc(v.model||'')}<br/>
+      車行：${esc(v.owner_name || '—')}<br/>
+      車主電話：${esc(v.owner_phone || '—')}<br/>
+      電量：${v.current_charge_percent ?? '—'}%<br/>
+      評分：${esc(ratingNum)} / 5（${reviewCnt}則）<br/>
+      與您距離 ${distTxt} km
+    `;
+
+    const marker = L.marker([lat,lng], {
+      icon: L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/147/147144.png', iconSize:[20,20]})
+    }).addTo(rideMapInstance).bindPopup(popup);
+
+    vehicleMarkers.push(marker);
+  });
+}
+
+function renderList(){
+  const list = document.getElementById('vehicleList');
+  if (!list) return;
+
+  list.innerHTML = '';
+  if (!vehicles.length){
+    list.innerHTML = '<div class="muted" style="padding:6px 2px">❌ 目前附近沒有可用車輛</div>';
+    return;
+  }
+
+  let tripKm = null, tripPrice = null;
+  if (pickupCoords && dropoffCoords){
+    tripKm = haversineKm(pickupCoords[0], pickupCoords[1], dropoffCoords[0], dropoffCoords[1]);
+    if (Number.isFinite(tripKm)) tripPrice = estimateFare(tripKm);
+  }
+
+  vehicles.forEach((v, i)=>{
+    const carToYouKm = Number.isFinite(+v.distance_km) ? (+v.distance_km).toFixed(2) : '—';
+    const eta        = Number.isFinite(+v.distance_km) ? etaMinutes(+v.distance_km, SPEED_TO_PICKUP_KPH) : null;
+    const ratingTxt  = (Number.isFinite(+v.avg_rating) ? `★${Number(v.avg_rating).toFixed(2)}` : '評分—')
+                       + `／${Number.isFinite(+v.review_count) ? (+v.review_count) : 0}則`;
+
+    const card = document.createElement('div');
+    card.className = 'vehicle-card';
+    card.innerHTML = `
+      <div>
+        <div class="v-name">${esc(v.plate_number)} · ${esc(v.model || '')}</div>
+        <div class="v-meta">車主：${esc(v.owner_name || '—')}（${esc(v.owner_phone || '—')}）</div>
+        <div class="v-meta">電量：${v.current_charge_percent ?? '—'}% · ${esc(ratingTxt)}</div>
+        <div class="v-meta">距離您 ${carToYouKm} km · ${eta ? `約 ${eta} 分鐘到達` : 'ETA —'}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px">
+        <div class="v-price">${tripPrice != null ? `點數：${tripPrice}` : '點數—'}</div>
+        <button class="v-pick"${isRideRunning ? ' disabled' : ''}>選擇</button>
+      </div>
+    `;
+
+    const btn = card.querySelector('.v-pick');
+    btn.onclick = ()=>{
+      if (isRideRunning) return;
+      document.querySelectorAll('.vehicle-card').forEach(x=>x.classList.remove('selected'));
+      card.classList.add('selected');
+
+      selectedVehicle = {
+        idx: i,
+        vehicle_id: v.vehicle_id,
+        model: v.model,
+        plate_number: v.plate_number,
+        owner_name: v.owner_name,
+        owner_phone: v.owner_phone,
+        current_charge_percent: v.current_charge_percent,
+        avg_rating: v.avg_rating,
+        review_count: v.review_count,
+        location_lat: +v.location_lat,
+        location_lng: +v.location_lng,
+        eta
+      };
+
+      setStep(3, true);
+      updateChosenSummary();
+
+      // 高亮地圖上的那台車
+      vehicleMarkers.forEach((mk, j)=> mk.setIcon(L.icon({
+        iconUrl: j===i ? 'https://cdn-icons-png.flaticon.com/512/190/190411.png'
+                       : 'https://cdn-icons-png.flaticon.com/512/147/147144.png',
+        iconSize: j===i ? [24,24] : [20,20]
+      })));
+
+      tryEnable();
+    };
+
+    list.appendChild(card);
+  });
+
+  updateChosenSummary();
+}
+
+function tryEnable(){
+  const btn = document.getElementById('startRideBtn');
+  if (btn) btn.disabled = !(selectedVehicle && dropoffCoords) || !!isRideRunning;
+}
+
+  const distKm = (a, b) => haversineKm(a[0], a[1], b[0], b[1]);
+
+  function makeAnimator(pathLatLngs, speedKph, onTick, onDone){
+    const pts = (pathLatLngs || []).map(p => ({lat:+p[0], lng:+p[1]}));
+    if (pts.length < 2){
+      onTick(pts[pts.length-1] || null, true);
+      onDone && onDone();
+      return ()=>{};
+    }
+    const segKm = [];
+    for (let i=0;i<pts.length-1;i++){
+      segKm[i] = haversineKm(pts[i].lat, pts[i].lng, pts[i+1].lat, pts[i+1].lng);
+    }
+
+    let idx = 0;
+    let frac = 0;
+    let last = performance.now();
+    const timer = setInterval(()=>{
+      const now = performance.now();
+      const dtH  = (now - last) / 3600000;
+      last = now;
+
+      let dist = speedKph * dtH;
+      while (dist > 0 && idx < segKm.length){
+        const left = segKm[idx] * (1 - frac);
+        if (dist >= left){
+          dist -= left;
+          idx += 1;
+          frac = 0;
+        }else{
+          frac += dist / segKm[idx];
+          dist = 0;
+        }
+      }
+
+      let lat, lng, done=false;
+      if (idx >= segKm.length){
+        const p = pts[pts.length-1];
+        lat = p.lat; lng = p.lng; done = true;
+        clearInterval(timer);
+      }else{
+        const a = pts[idx], b = pts[idx+1];
+        lat = a.lat + (b.lat-a.lat)*frac;
+        lng = a.lng + (b.lng-a.lng)*frac;
+      }
+      onTick([lat,lng], done);
+      if (done && onDone) onDone();
+    }, ANIM_TICK_MS);
+
+    return ()=> clearInterval(timer);
+  }
+
+  async function runRide(){
+  // === 本趟 session（讓舊計時器/動畫自動失效） ===
+  window.rideSession = (typeof window.rideSession === 'number' ? window.rideSession : 0) + 1;
+  const session = window.rideSession;
+
+  // 停掉上一趟可能殘留的動畫與提醒、關掉彈窗
+  try{ window.cancelAnimToPickup?.(); }catch{}
+  try{ window.cancelAnimToDropoff?.(); }catch{}
+  window.cancelAnimToPickup = null;
+  window.cancelAnimToDropoff = null;
+  if (pickupReminderTid){ clearTimeout(pickupReminderTid); pickupReminderTid = null; }
+  const boardDlg = document.getElementById('boardModal');
+  if (boardDlg){ boardDlg.classList.remove('open'); boardDlg.setAttribute('aria-hidden','true'); }
+
+  // 啟動：鎖 UI
+  isRideRunning = true;
+  rideMapInstance.off('click');
+  document.querySelectorAll('.v-pick').forEach(b=>b.disabled = true);
+  const startBtn = document.getElementById('startRideBtn');
+  const cancelBtn = document.getElementById('cancelRideBtn');
+
+  if (startBtn) startBtn.disabled = true;
+  if (cancelBtn) cancelBtn.style.display = '';   // ⬅️ 開始後允許取消
+  window.isRideRunning = true;
+
+  
+
+  // 取 trip_id
+  const getTripId = (res) =>
+    res?.trip_id ?? res?.tripId ?? res?.id ?? res?.trip?.trip_id ?? res?.data?.trip_id ?? null;
+
+  const estKm   = haversineKm(pickupCoords[0], pickupCoords[1], dropoffCoords[0], dropoffCoords[1]);
+  const estFare = estimateFare(estKm);
+  let startRes = null;
+  try{
+    startRes = await fetch('/api/start_trip', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        vehicle_id: selectedVehicle.vehicle_id,
+        pickup_lat: pickupCoords[0], pickup_lng: pickupCoords[1],
+        dropoff_lat: dropoffCoords[0], dropoff_lng: dropoffCoords[1],
+        distance_km: estKm, fare: estFare
+      })
+    }).then(r=>r.json());
+  }catch{}
+
+  activeTripId = getTripId(startRes);
+  boarded = false;
+  followingMe = false;
+
+  // 路線
+  const fromCar = [selectedVehicle.location_lat, selectedVehicle.location_lng];
+  const path1   = await fetchRouteLatLngs(fromCar,      pickupCoords);
+  const path2   = await fetchRouteLatLngs(pickupCoords, dropoffCoords);
+
+  if (!routeLayerGroup) {
+    routeLayerGroup = L.layerGroup().addTo(rideMapInstance);
+  } else {
+    routeLayerGroup.clearLayers();
+  }
+  const line1 = L.polyline(path1, { color:'#3b82f6', weight:5, opacity:.9 }).addTo(routeLayerGroup);
+  const line2 = L.polyline(path2, { color:'#22c55e', weight:5, opacity:.9, dashArray:'8,6' }).addTo(routeLayerGroup);
+  rideMapInstance.fitBounds(L.featureGroup([line1,line2]).getBounds(), {padding:[30,30]});
+
+  const carIcon = L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/252/252025.png', iconSize:[30,30]});
+  if (carMarker) rideMapInstance.removeLayer(carMarker);
+  carMarker = L.marker(path1[0], {icon:carIcon, interactive:false}).addTo(rideMapInstance);
+
+  if (meMarker) { rideMapInstance.removeLayer(meMarker); meMarker = null; }
+
+  // 遙測
+  const sendTelemetry = (() => {
+    let last = 0; let backoffUntil = 0; let chosen = null;
+    return async (lat, lng, phase) => {
+      const now = Date.now();
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      if (now < backoffUntil) return;
+      if (now - last < 800) return;
+      last = now;
+      const vehicleId = selectedVehicle?.vehicle_id;
+      if (!vehicleId) return;
+
+      const body = {
+        vehicle_id: vehicleId,
+        trip_id: activeTripId || null,
+        lat: Number(lat),
+        lng: Number(lng),
+        phase: phase || (boarded ? 'to_dropoff' : 'to_pickup')
+      };
+      const tryOnce = async (url) => fetch(url, {
+        method: 'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(body),
+        keepalive: true
+      });
+      try {
+        let url = chosen || TELEMETRY_ENDPOINTS[0];
+        let r = await tryOnce(url);
+        if (r.status === 404 && !chosen) {
+          url = TELEMETRY_ENDPOINTS[1];
+          r = await tryOnce(url);
+        }
+        if (!r.ok) { backoffUntil = Date.now() + 5000; } else { chosen = url; }
+      } catch { backoffUntil = Date.now() + 5000; }
+    };
+  })();
+
+  const statusEl = document.getElementById('rideStatus');
+  if (!activeTripId){
+    if (statusEl) statusEl.textContent = '⚠️ 已開始模擬（trip_id 待補，已啟用遙測）';
+  } else {
+    if (statusEl) statusEl.textContent = '🚕 車輛前往中…';
+  }
+
+  // 第一段：車來接你
+  window.cancelAnimToPickup = makeAnimator(path1, SPEED_TO_PICKUP_KPH, ([lat,lng])=>{
+    if (session !== window.rideSession) return;        // 舊趟 → 無視
+    carMarker.setLatLng([lat,lng]);
+    sendTelemetry(lat,lng,'to_pickup');
+  }, onArrivePickup);
+
+  function onArrivePickup(){
+  if (session !== window.rideSession) return;
+  if (pickupReminderTid){ clearTimeout(pickupReminderTid); pickupReminderTid = null; }
+
+  const m = document.getElementById('boardModal');
+  if (!m) return;
+
+  // 先把「已上車」按鈕解鎖並清理舊狀態
+  const btnBoarded = document.getElementById('btnBoarded');
+  if (btnBoarded){
+    btnBoarded.disabled = false;
+    btnBoarded.setAttribute('aria-disabled','false');
+    btnBoarded.onclick = null;  // 清掉任何舊的 inline handler（保險）
+  }
+
+  // 顯示彈窗
+  m.classList.add('open');
+  m.setAttribute('aria-hidden','false');
+
+  // 「尚未上車」：關閉後 3 秒再提示一次（用 once 避免堆疊）
+  const notYet = document.getElementById('btnNotYet');
+  if (notYet){
+    notYet.onclick = null;
+    notYet.addEventListener('click', ()=>{
+      if (session !== window.rideSession) return;
+      m.classList.remove('open'); 
+      m.setAttribute('aria-hidden','true');
+      pickupReminderTid = setTimeout(()=>{
+        if (session === window.rideSession) onArrivePickup();
+      }, 3000);
+    }, { once:true });
+  }
+
+  // 「已上車」：真正啟動第二段
+  const onBoard = async ()=>{
+    if (session !== window.rideSession) return;
+    if (boarded) return;
+    boarded = true;
+    if (btnBoarded) btnBoarded.disabled = true;
+
+    if (pickupReminderTid){ clearTimeout(pickupReminderTid); pickupReminderTid = null; }
+    if (activeTripId){
+      fetch('/api/trip_board', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ trip_id: activeTripId })
+      }).catch(()=>{});
+    }
+
+    followingMe = true;
+    if (!meMarker) {
+      meMarker = L.marker(carMarker.getLatLng(), { interactive:false }).addTo(rideMapInstance);
+    }
+
+    m.classList.remove('open'); 
+    m.setAttribute('aria-hidden','true');
+    if (statusEl) statusEl.textContent = '🧭 前往目的地中…';
+
+    // 第二段：往目的地（path2 在 runRide 作用域中）
+    window.cancelAnimToDropoff = makeAnimator(
+      path2,
+      SPEED_TO_DEST_KPH,
+      ([lat,lng])=>{
+        if (session !== window.rideSession) return;
+        carMarker.setLatLng([lat,lng]);
+        if (followingMe && meMarker) meMarker.setLatLng([lat,lng]);
+        sendTelemetry(lat,lng,'to_dropoff');
+      },
+      onArriveDropoff
+    );
+  };
+
+  // 重新綁一次（once 確保每次只觸發一次；舊監聽在不同 session 下也會被 session 檢查擋掉）
+  if (btnBoarded){
+    btnBoarded.addEventListener('click', onBoard, { once:true });
+  }
+}
+  let finishing = false;
+  async function onArriveDropoff(){
+    if (session !== window.rideSession) return;
+    if (finishing) return;    // 防止被呼叫第二次
+    finishing = true;
+
+    if (statusEl) statusEl.textContent = '🚩 抵達，付款中…';
+
+    try{
+      const res = await fetch('/api/record_trip', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          trip_id: activeTripId,
+          vehicle_id: selectedVehicle.vehicle_id,
+          pickup_lat: pickupCoords[0], pickup_lng: pickupCoords[1],
+          dropoff_lat: dropoffCoords[0], dropoff_lng: dropoffCoords[1]
+        })
+      }).then(r=>r.json());
+
+      const tripId = res?.trip_id || activeTripId || null;
+      const km   = (res?.distance_km!=null) ? Number(res.distance_km).toFixed(2) : '—';
+      const fare = (res?.fare!=null) ? Math.round(res.fare) : null;
+
+      const serverCharged = !!(res?.charged || res?.wallet_spent || res?.ledger_id);
+
+      if (serverCharged){
+        if (statusEl) statusEl.textContent = `✅ 行程完成！距離約 ${km} km · 實收點數${fare??'—'}（伺服器已扣款）`;
+      } else if (fare != null){
+        if (!autoTopupLoaded) { try{ await loadAutoTopup(); }catch{} }
+        if (!payMethods?.length) { try{ await loadPaymentMethods(); }catch{} }
+
+        const ok = await payFareWithWallet(fare, tripId);
+        if (ok){
+          if (statusEl) statusEl.textContent = `✅ 行程完成！距離約 ${km} km · 實收點數${fare}（錢包已扣款）`;
+        }else{
+          if (statusEl) statusEl.textContent = `⚠️ 行程完成，付款失敗或已延後處理 · 金額點數${fare}`;
+        }
+      }else{
+        if (statusEl) statusEl.textContent = `✅ 行程完成！距離約 ${km} km`;
+      }
+
+      if (walletInited) { await refreshWallet(); }
+    }catch{
+      if (statusEl) statusEl.textContent = '❌ 網路錯誤，請稍後再試';
+    }finally{
+      // 收尾復位（讓下一趟不會被上一趟殘留影響）
+      isRideRunning = false;
+      activeTripId = null;
+      boarded = false;
+      followingMe = false;
+      try{ window.cancelAnimToPickup?.(); }catch{}
+      try{ window.cancelAnimToDropoff?.(); }catch{}
+      window.cancelAnimToPickup = null;
+      window.cancelAnimToDropoff = null;
+      if (pickupReminderTid){ clearTimeout(pickupReminderTid); pickupReminderTid = null; }
+    }
+  }
+}
+
+  function polyKm(path){
+    let km=0;
+    for(let i=1;i<path.length;i++){
+      km += haversineKm(path[i-1][0], path[i-1][1], path[i][0], path[i][1]);
+    }
+    return km;
+  }
+
+  // 取路線：優先你的 proxy；失敗用 OSRM；再不行退直線
+  async function fetchRouteLatLngs(from, to){
+    const toLatLngs = (coords)=>{
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+      const [a,b] = coords[0];
+      const dLngLat = Math.hypot(a - from[1], b - from[0]);
+      const dLatLng = Math.hypot(a - from[0], b - from[1]);
+      return (dLngLat < dLatLng) ? coords.map(([lng,lat]) => [lat,lng]) : coords;
+    };
+
+    try{
+      const url = `/api/route?start=${from[1]},${from[0]}&end=${to[1]},${to[0]}`;
+      const j = await fetch(url).then(r=>r.json());
+      const coords = j?.features?.[0]?.geometry?.coordinates
+                  ?? j?.routes?.[0]?.geometry?.coordinates
+                  ?? j?.coords;
+      const latlngs = toLatLngs(coords);
+      if (latlngs) return latlngs;
+    }catch{}
+
+    try{
+      const u = `https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
+      const j = await fetch(u).then(r=>r.json());
+      const latlngs = toLatLngs(j?.routes?.[0]?.geometry?.coordinates);
+      if (latlngs) return latlngs;
+    }catch{}
+
+    return [from, to];
+  }
+
+  const WALLET_LAYOUT_KEY = 'im_wallet_layout';
+
+  function applyWalletLayout(layout){
+    const grid = document.querySelector('.wallet-grid');
+    if (!grid) return;
+    grid.classList.toggle('stack', layout === 'stack');
+    document.querySelectorAll('.wallet-toolbar .seg')
+      .forEach(b => b.classList.toggle('on', b.dataset.layout === layout));
+    localStorage.setItem(WALLET_LAYOUT_KEY, layout);
+  }
+
+  function bindWalletLayoutSwitch(){
+    document.querySelectorAll('.wallet-toolbar .seg').forEach(btn=>{
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', ()=> applyWalletLayout(btn.dataset.layout));
+    });
+    // 初次載入依螢幕寬度或上次選擇決定
+    const saved = localStorage.getItem(WALLET_LAYOUT_KEY) ||
+                  (window.innerWidth < 980 ? 'stack' : 'two');
+    applyWalletLayout(saved);
+  }
+
+/* =========================================================================
+   Wallet + Payment Methods (Auto Top-up removed)
+   ========================================================================= */
+async function initWallet(){
+  if (walletInited) { // 每次進入都刷新資料
+    await Promise.all([refreshWallet(), loadPaymentMethods()]);
+    bindWalletUI(); // 確保事件存在
+    return;
+  }
+  walletInited = true;
+  bindWalletLayoutSwitch();
+  bindWalletUI();
+  await Promise.all([refreshWallet(), loadPaymentMethods()]);
+}
+
+// --- Top-up modal (visual like your mock) ---
+(function bindTopupModal(){
+  const m = document.getElementById('topupModalWallet');
+  if (!m) return;
+
+  const open = () => { m.classList.add('open'); m.setAttribute('aria-hidden','false'); };
+  const close = () => { m.classList.remove('open'); m.setAttribute('aria-hidden','true'); };
+
+  const inp = document.getElementById('tu_points_wallet');
+  const sel = document.getElementById('tu_method_wallet');
+  const est = document.getElementById('tu_estimate_wallet');
+  const btnOk = document.getElementById('tuConfirmWallet');
+  const btnCancel = document.getElementById('tuCancelWallet');
+
+  const RATE = 1; // 1P = NT$1
+  function paintEstimate(){
+    const v = Number(inp.value||0);
+    est.textContent = (v>0 && Number.isFinite(v)) ? `NT$ ${Math.round(v*RATE)}` : 'NT$ —';
+  }
+  inp?.addEventListener('input', paintEstimate);
+
+  // 將現有「信用卡儲值」按鈕改成打開彈窗，並隱藏舊輸入框（不動區塊版位）
+  const quickBtn = document.getElementById('btn-card-topup');
+  const quickInput = document.querySelector('#input-topup-points');
+  if (quickBtn){
+    quickBtn.textContent = '＋ 儲值點數';
+    quickBtn.onclick = async ()=>{
+      // 付款方式選單：用已載入的 payMethods（initWallet 會載入）
+      sel.innerHTML = '';
+      if (Array.isArray(payMethods) && payMethods.length){
+        payMethods.forEach(pm=>{
+          const opt = document.createElement('option');
+          opt.value = pm.id;
+          const last4 = pm.account_last4 ? ` •••• ${pm.account_last4}` : '';
+          opt.textContent = `${pm.type==='wallet'?'外部錢包':'信用卡'} · ${pm.provider_name||'—'}${last4}${pm.is_default?'（預設）':''}`;
+          if (pm.is_default) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        btnOk.disabled = false;
+      }else{
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '請先新增付款方式';
+        sel.appendChild(opt);
+        btnOk.disabled = true;
+      }
+      inp.value = '';
+      paintEstimate();
+      open();
+      setTimeout(()=> inp.focus(), 0);
+    };
+    if (quickInput) quickInput.style.display = 'none';
+  }
+
+  btnCancel?.addEventListener('click', close);
+  m.addEventListener('click', (e)=>{ if (e.target===m) close(); });
+
+  btnOk?.addEventListener('click', async ()=>{
+    const pts = Number(inp.value||0);
+    if (!(pts>0)) return alert('請輸入有效點數');
+    const methodId = sel.value ? Number(sel.value) : null;
+    btnOk.disabled = true; btnOk.textContent = '處理中…';
+    try{
+      await topup(pts, methodId);
+      close();
+      toast(`已儲值 ${pts} 點`);
+    }catch(e){
+      toast(e?.message || '儲值失敗', false);
+    }finally{
+      btnOk.disabled = false; btnOk.textContent = '確認儲值';
+    }
+  });
+})();
+
+/* 綁定 UI（只需一次） */
+function bindWalletUI(){
+  // 快速儲值按鈕
+  document.querySelectorAll('[data-topup]').forEach(btn=>{
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', async ()=>{
+      const defId = await ensureDefaultMethodId();
+      if (!defId){
+        toast('尚無可用付款方式，請先於右側新增。', false);
+        document.getElementById('paymentForm')?.scrollIntoView({behavior:'smooth', block:'center'});
+        return;
+      }
+      const input = prompt('輸入欲加值的點數（1 點 = NT$1）：', '500');
+      const pts = Number(input);
+      if (!Number.isFinite(pts) || pts<=0){ toast('未輸入有效的加值點數', false); return; }
+      const ok = await topupPointsUniversal(defId, pts);
+      if (ok){ toast(`已儲值 ${pts} 點`); await refreshWallet(); }
+    });
+  });
+
+  // 付款方式表單
+  const form = document.getElementById('paymentForm');
+  if (form && !form.dataset.bound){
+    form.dataset.bound='1';
+    const typeSel = document.getElementById('method_type');
+    const provider = document.getElementById('provider_name');
+    const acc = document.getElementById('account_number');
+    const expWrap = document.getElementById('expWrap');
+    const exp = document.getElementById('expiration_date');
+    const isDefault = document.getElementById('is_default');
+    const pvBrand = document.getElementById('pvBrand');
+    const pvType  = document.getElementById('pvType');
+    const pvNum   = document.getElementById('pvNumber');
+
+    const paintPreview = ()=>{
+      if (pvType)  pvType.textContent = typeSel.value==='wallet' ? '外部錢包' : '信用卡';
+      if (pvBrand) pvBrand.textContent = (provider.value || 'CARD').toUpperCase();
+      if (pvNum && acc){
+        const digits = acc.value.replace(/\D/g,'').slice(-16);
+        pvNum.textContent = digits ? digits.replace(/.(?=.{4})/g,'•').replace(/(.{4})/g,'$1 ').trim() : '•••• •••• •••• ••••';
+      }
+    };
+    ['input','change'].forEach(evt=>{
+      provider.addEventListener(evt, paintPreview);
+      acc.addEventListener(evt, paintPreview);
+      typeSel.addEventListener(evt, ()=>{
+        if (expWrap) expWrap.style.display = (typeSel.value==='wallet') ? 'none' : '';
+        paintPreview();
+      });
+    });
+    paintPreview();
+
+    form.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const payload = {
+        type: typeSel.value, // 'credit_card' | 'wallet'
+        provider_name: provider.value.trim(),
+        account_number: acc.value.replace(/\s+/g,''),
+        expiration_ym: (typeSel.value==='wallet') ? null : exp.value, // 'YYYY-MM'
+        is_default: !!isDefault.checked
+      };
+      if (!payload.provider_name){ document.getElementById('err_provider').textContent='請填寫發卡機構/服務商'; return; }
+      document.getElementById('err_provider').textContent='';
+      if (!payload.account_number){ document.getElementById('err_account').textContent='請填寫帳號/卡號'; return; }
+      document.getElementById('err_account').textContent='';
+      if (payload.type==='credit_card' && !payload.expiration_ym){ document.getElementById('err_exp').textContent='請選擇到期年月'; return; }
+      document.getElementById('err_exp').textContent='';
+
+      form.querySelector('#submitBtn').disabled = true;
+      try{
+        const res = await fetch('/api/payment_method', {
+          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+        }).then(r=>r.json());
+        if(res?.success){
+          toast('已新增付款方式');
+          form.reset();
+          isDefault.checked = false;
+          paintPreview();
+          await loadPaymentMethods();
+        }else{
+          const msg = res?.error || '新增失敗';
+          document.getElementById('formMsg').style.display=''; document.getElementById('formMsg').textContent = msg;
+          toast(msg, false);
+        }
+      }catch{
+        document.getElementById('formMsg').style.display=''; document.getElementById('formMsg').textContent = '網路錯誤';
+      }finally{
+        form.querySelector('#submitBtn').disabled = false;
+      }
+    });
+  }
+
+  // （自動儲值已移除：以下元素若存在則不綁事件）
+  const sw = document.getElementById('autoSwitch');
+  const th = document.getElementById('auto_threshold');
+  const am = document.getElementById('auto_amount');
+  const me = document.getElementById('auto_method');
+  [sw, th, am, me].filter(Boolean).forEach(el=>{
+    el.setAttribute('disabled','true');
+    el.title = '已停用';
+  });
+}
+
+/* 讀取與刷新錢包 */
+// 放在全域（renderLedger 會用到）
+let _ledgerLoadFailed = false;
+
+async function jsonOrNull(res){
+  try { return await res.json(); } catch { return null; }
+}
+
+/* 讀取與刷新錢包（容錯：後端 500 也不會讓整個流程中斷） */
+async function refreshWallet(){
+  try{
+    // 各自處理，避免一邊失敗拖累另一邊
+    const sumP = fetch('/api/wallet_summary')
+      .then(async r => r.ok ? (await jsonOrNull(r) || {}) : {})
+      .catch(()=> ({}));
+
+    const ledP = fetch('/api/wallet_ledger?limit=50')
+      .then(async r=>{
+        if (!r.ok){ _ledgerLoadFailed = true; return null; }
+        const j = await jsonOrNull(r);
+        _ledgerLoadFailed = false;
+        return j;
+      })
+      .catch(()=>{ _ledgerLoadFailed = true; return null; });
+
+    const [s, l] = await Promise.all([sumP, ledP]);
+
+    // 兼容不同欄位名稱
+    let balance =
+    s?.balance_points ??
+    s?.wallet_balance ??
+    s?.balance;
+  const parsedBal = Number(balance);
+  if (Number.isFinite(parsedBal)) {
+    walletSummary.balance = parsedBal;        // ✅ 只在有效時才覆蓋
+  }
+
+    const earned =
+      s?.earned_points ??
+      s?.earned_total ??
+      s?.total_in ?? 0;
+
+    const spent =
+      s?.spent_points ??
+      s?.spent_total ??
+      s?.total_out ?? 0;
+
+    walletSummary = {
+      balance: Number(balance),
+      earned_total: Number(earned),
+      spent_total: Number(spent),
+      last_activity_at: s?.last_activity_at || s?.last_activity || null
+    };
+
+    // ledger 可能為 null（後端 500），就用空陣列
+    walletLedger = Array.isArray(l?.items) ? l.items
+                : Array.isArray(l?.ledger) ? l.ledger
+                : [];
+
+    // 顯示
+    const $ = (id)=>document.getElementById(id);
+    $('wBalance') && ( $('wBalance').textContent = `${Math.round(walletSummary.balance)} P`);
+    $('wEarned')  && ( $('wEarned').textContent  = `${Math.round(walletSummary.earned_total)} P`);
+    $('wSpent')   && ( $('wSpent').textContent   = `${Math.round(walletSummary.spent_total)} P`);
+    $('wLast')    && ( $('wLast').textContent    = walletSummary.last_activity_at ? new Date(walletSummary.last_activity_at).toLocaleString() : '—');
+
+    renderLedger();
+  }catch{
+    // 靜默：任何例外都不要影響頁面
+  }
+}
+
+function renderLedger(){
+  const box = document.getElementById('wLedger');
+  if (!box) return;
+
+  const cnt = document.getElementById('lgCount');
+  if (cnt) cnt.textContent = `(${walletLedger.length||0})`;
+
+  if (!walletLedger.length){
+    box.innerHTML = _ledgerLoadFailed
+      ? '<div class="muted" style="padding:8px 2px">交易明細暫時無法載入（伺服器 500）</div>'
+      : '<div class="muted" style="padding:8px 2px">目前沒有交易明細</div>';
+    return;
+  }
+
+  const parseNote = (n)=>{
+    if (!n) return null;
+    if (typeof n === 'object') return n;
+    if (typeof n === 'string') {
+      const s = n.trim();
+      if (s.startsWith('{') && s.endsWith('}')) {
+        try { return JSON.parse(s); } catch {}
+      }
+    }
+    return null;
+  };
+
+  box.innerHTML = walletLedger.map(e=>{
+    const pts = Number(e.points ?? e.delta ?? 0);
+    const isIn = pts >= 0;
+    const note = parseNote(e.note);
+    const when = e.created_at || e.time || e.timestamp;
+
+    const title =
+      (e.type === 'refund') ? `退款${e.trip_id ? `（Trip #${e.trip_id}）` : ''}` :
+      isIn ? '儲值點數' :
+      `行程扣點${e.trip_id ? `（Trip #${e.trip_id}）` : ''}`;
+
+    const parts = [
+      when ? new Date(when).toLocaleString() : '',
+      (e.fiat_amount != null) ? `NT$${Math.round(e.fiat_amount)}` :
+      (note?.fare != null)    ? `NT$${Math.round(note.fare)}`    : '',
+      e.rate_text ? String(e.rate_text).replace(/</g,'&lt;').replace(/>/g,'&gt;') :
+      (note?.rate != null) ? `1點=NT$${note.rate}` : ''
+    ].filter(Boolean);
+
+    const glyphCls = (e.type === 'refund') ? 'refund' : (isIn ? 'plus' : 'ride');
+    const glyph    = (e.type === 'refund') ? '↺'     : (isIn ? '＋' : '🚕');
+    const amtCls   = isIn ? 'pos' : 'neg';
+    const amtText  = (isIn ? '+' : '') + (pts||0) + ' P';
+
+    return `
+      <div class="tile">
+        <div class="glyph ${glyphCls}">${glyph}</div>
+        <div class="info">
+          <div class="title">${esc(title)}</div>
+          <div class="sub">${esc(parts.join(' · '))}</div>
+        </div>
+        <div class="amt ${amtCls}">${amtText}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* 付款方式 */
+async function loadPaymentMethods(){
+  try{
+    const data = await fetch('/api/payment_methods').then(r=>r.json());
+    payMethods = data?.methods || [];
+    defaultMethodId = (payMethods.find(m=>m.is_default)||{}).id || null;
+
+    // 概況 chips
+    const $ = (id)=>document.getElementById(id);
+    $('count') && ( $('count').textContent = payMethods.length );
+    $('countDefault') && ( $('countDefault').textContent = defaultMethodId ? '1' : '0' );
+
+    // 清單
+    renderMethodList();
+  }catch{}
+}
+
+function renderMethodList(){
+  const list = document.getElementById('methodList');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!payMethods.length){
+    list.innerHTML = '<div class="muted">尚無付款方式，請於上方新增。</div>';
+    return;
+  }
+  payMethods.forEach(m=>{
+    const wrap = document.createElement('div');
+    wrap.className='method';
+    const brandCls = m.provider_name?.toLowerCase().includes('visa') ? 'visa'
+                   : m.provider_name?.toLowerCase().includes('master') ? 'mc'
+                   : m.provider_name?.toLowerCase().includes('amex') ? 'amex'
+                   : m.provider_name?.toLowerCase().includes('jcb') ? 'jcb'
+                   : m.type==='wallet' ? 'wallet' : 'visa';
+    wrap.innerHTML = `
+      <div class="left">
+        <div class="logo ${brandCls}">${esc((m.provider_name||'CARD').slice(0,6).toUpperCase())}</div>
+        <div>
+          <div style="font-weight:900; color:#0f172a; display:flex; align-items:center; gap:6px">
+            ${m.type==='wallet'?'外部錢包':'信用卡'} · ${esc(m.provider_name || '—')}
+            ${m.is_default ? '<span class="badge-default">★ 預設</span>':''}
+          </div>
+          <div class="meta">${m.account_last4 ? `•••• ${esc(m.account_last4)}` : ''}${m.expiration_ym ? ` · 到期 ${esc(m.expiration_ym.slice(5,7))}/${esc(m.expiration_ym.slice(2,4))}`:''}</div>
+        </div>
+      </div>
+      <div class="actions">
+        ${m.is_default
+          ? '<button class="as-default" disabled>★ 目前預設</button>'
+          : '<button class="as-default">設為預設</button>'
+        }
+        <button class="btn danger small">刪除</button>
+      </div>
+    `;
+    const [btnDefault, btnDelete] = wrap.querySelectorAll('.actions > *');
+    btnDefault?.addEventListener('click', async ()=>{
+      try{
+        const r = await fetch('/api/payment_method/default', {
+          method:'PUT', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ method_id: m.id })
+        }).then(r=>r.json());
+        if (r?.success){ toast('已設為預設'); await loadPaymentMethods(); }
+        else toast(r?.error || '設定失敗', false);
+      }catch{ toast('網路錯誤', false); }
+    });
+    btnDelete?.addEventListener('click', async ()=>{
+      if (!confirm('確定刪除此付款方式？')) return;
+      try{
+        const r = await fetch(`/api/payment_method/${m.id}`, { method:'DELETE' }).then(r=>r.json());
+        if (r?.success){ toast('已刪除'); await loadPaymentMethods(); }
+        else toast(r?.error || '刪除失敗', false);
+      }catch{ toast('網路錯誤', false); }
+    });
+    list.appendChild(wrap);
+  });
+}
+
+// 單一的 topup()：一律打同一個後端端點
+async function topup(points, paymentId) {
+  const r = await fetch('/api/wallet_topup', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ points: Number(points)||0, payment_id: paymentId ?? null })
+  });
+  const j = await r.json().catch(()=> ({}));
+  if (!r.ok || !j?.success) {
+    throw new Error(j?.error || `topup failed (${r.status})`);
+  }
+  await refreshWallet();
+  return j;
+}
+
+/* 自動加值相關：已移除 — 保留無害 stub 以避免其他模組呼叫報錯 */
+let autoTopupLoaded = true;
+let autoTopup = { enabled:false, threshold:0, amount:0, method_id:null };
+async function loadAutoTopup(){ autoTopupLoaded = true; return { enabled:false }; }
+function saveAutoTopupDebounced() {}
+async function saveAutoTopup() {}
+
+/* 行程完成 → 用錢包付款（不自動加值） */
+async function payFareWithWallet(farePoints, tripId){
+  try{
+    const r = await fetch('/api/wallet_spend', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ points: Number(farePoints)||0, trip_id: tripId, note:'ride_fare' })
+    });
+    let j={}; try{ j = await r.json(); }catch{}
+    if (r.ok){
+      await refreshWallet();
+      return true;
+    }
+    if (r.status === 402){
+      toast('錢包點數不足，請先儲值後再試。', false);
+      return false;
+    }
+    toast(j?.error || `付款失敗（${r.status}）`, false);
+    return false;
+  }catch{
+    toast('網路錯誤，付款未完成', false);
+    return false;
+  }
+}
+
+/* ====== Home hook ====== */
+function escape(s){ return String(s||''); }
+
+/* ===== END Wallet block ===== */
+
+// === Wallet 按鈕最小綁定（Dashboard 版） ===
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('btnTopup');               // 你的「信用卡儲值」按鈕 id
+  const modal = document.getElementById('topupModal');           // 儲值彈窗容器
+  const cancel = document.getElementById('tuCancel');
+
+  if (!btn) return;
+
+  if (modal) {
+    const open = () => { modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); };
+    const close = () => { modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); };
+
+    btn.addEventListener('click', open);
+    cancel?.addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    const rateLine = document.getElementById('rateLine');
+    const tuPts = document.getElementById('tu_points');
+    const tuEst = document.getElementById('tu_estimate');
+    const tuMethod = document.getElementById('tu_method');
+    const tuConfirm = document.getElementById('tuConfirm');
+    let RATE = 1;
+
+    function ledgerLabel(item){
+  switch (item.kind) {
+    case 'topup':  return '儲值點數';
+    case 'spend':  return '行程扣點';
+    case 'refund': return '退款入點';   // ★ 顯示退款
+    default:       return '調整';
+  }
+}
+function ledgerAmountText(item){
+  const n = Number(item.points || 0);
+  return (n > 0 ? `+${n}` : `${n}`) + ' P';
+}
+
+function renderLedgerRow(item){
+  const plus = Number(item.points || 0) > 0;
+  return `
+    <div class="ledger-row ${plus ? 'plus' : 'minus'}">
+      <div class="title">${ledgerLabel(item)}</div>
+      <div class="time">${item.created_at || ''}</div>
+      <div class="amt ${plus ? 'plus' : 'minus'}">${ledgerAmountText(item)}</div>
+    </div>`;
+}
+    async function loadWallet(){
+      const w = await fetch('/api/wallet').then(r=>r.json()).catch(()=>null);
+      if (w?.success){
+        RATE = w.rate || 1;
+        if (rateLine) rateLine.textContent = `目前匯率：1 點 ≈ NT$ ${RATE}`;
+      }
+      const m = await fetch('/api/payment_methods').then(r=>r.json()).catch(()=>null);
+      if (tuMethod){
+        tuMethod.innerHTML = '';
+        (m?.methods||[]).forEach(pm=>{
+          const last4 = (pm.account_number||'').slice(-4);
+          const label = pm.method_type==='credit_card'
+            ? `信用卡·${pm.provider_name||''} ••${last4}`
+            : (pm.provider_name||'外部錢包');
+          const opt=document.createElement('option');
+          opt.value=pm.id; // 統一用 id
+          opt.textContent=label + (pm.is_default?'（預設）':'');
+          if(pm.is_default) opt.selected = true;
+          tuMethod.appendChild(opt);
+        });
+        if (tuConfirm) tuConfirm.disabled = !tuMethod.children.length;
+      }
+    }
+
+    // 打開彈窗前載入匯率與付款方式
+    btn.addEventListener('click', loadWallet);
+
+    tuPts?.addEventListener('input', ()=>{
+      const pts = Number(tuPts.value||0);
+      if (tuEst) tuEst.textContent = (pts>0 && isFinite(pts)) ? `NT$ ${Math.round(pts*RATE)}` : 'NT$ —';
+    });
+
+    tuConfirm?.addEventListener('click', async ()=>{
+      const pts = Number(tuPts.value||0);
+      if (!(pts>0)) return alert('請輸入點數');
+      tuConfirm.disabled = true; tuConfirm.textContent = '處理中…';
+      try{
+        await topup(pts, tuMethod?.value ? Number(tuMethod.value) : null);
+        alert(`已加值 ${pts} 點`);
+        close();
+      } finally {
+        tuConfirm.disabled = false; tuConfirm.textContent = '確認儲值';
+      }
+    });
+  }
+
+  btn.addEventListener('click', () => console.log('[wallet] topup clicked'));
+});
+
+async function getDefaultPaymentId() {
+  try {
+    const r = await fetch('/api/payment_methods');
+    const j = await r.json();
+    const def = (j.methods || []).find(m => m.is_default);
+    return def ? (def.id ?? def.payment_id) : null;   // 優先 id
+  } catch { return null; }
+}
+
+// 統一的 topupPoints（相容兩種呼叫法）：topupPoints(points) 或 topupPoints(methodId, points)
+async function topupPointsUniversal(a, b){
+  const singleArg = (b == null);
+  const points = Number(singleArg ? a : b);
+  const methodId = singleArg ? (await ensureDefaultMethodId()) : Number(a);
+  try{
+    await topup(points, methodId);
+    toast(`已儲值 ${points} 點`);
+    return true;
+  }catch(e){
+    toast(e?.message || '儲值失敗', false);
+    return false;
+  }
+}
+// 提供給 inline/其他模組使用
+window.topupPoints = topupPointsUniversal;
+
+(function polishUI(){
+  // ---- Ledger 折疊：不改結構，只在標題後加一顆按鈕 ----
+  const box = document.getElementById('wLedger') || document.getElementById('ledger');
+  if (box && !box.dataset.foldBound){
+    box.dataset.foldBound = '1';
+    box.classList.add('collapsed');
+    // 找它前面的標題（或自己補一顆）
+    let h = box.previousElementSibling;
+    if (!h || h.tagName.toLowerCase() !== 'h3') {
+      h = document.createElement('h3');
+      h.textContent = '  交易明細';
+      h.style.cssText = 'margin:14px 0 8px;font-size:16px;font-weight:900;color:#0f172a';
+      box.parentNode.insertBefore(h, box);
+    }
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost small';
+    btn.style.marginLeft = '8px';
+    btn.textContent = '展開';
+    btn.setAttribute('aria-expanded', 'false');
+    h.appendChild(btn);
+    btn.addEventListener('click', ()=>{
+      const isCollapsed = box.classList.toggle('collapsed');
+      btn.textContent = isCollapsed ? '展開' : '收合';
+      btn.setAttribute('aria-expanded', String(!isCollapsed));
+    });
+  }
+
+  // ---- 付款方式預覽同步（若頁上有這些欄位就綁；已綁就略過） ----
+  const form = document.getElementById('paymentForm');
+  if (form && !form.dataset.previewBound){
+    form.dataset.previewBound = '1';
+    const typeSel = document.getElementById('method_type');
+    const provider = document.getElementById('provider_name');
+    const acc = document.getElementById('account_number');
+    const pvBrand = document.getElementById('pvBrand');
+    const pvType  = document.getElementById('pvType');
+    const pvNum   = document.getElementById('pvNumber');
+    const expWrap = document.getElementById('expWrap');
+
+    const paintPreview = ()=>{
+      pvType && (pvType.textContent = (typeSel?.value==='wallet') ? '外部錢包' : '信用卡');
+      pvBrand && (pvBrand.textContent = (provider?.value || 'CARD').toUpperCase());
+      if (pvNum && acc){
+        const digits = acc.value.replace(/\D/g,'').slice(-16);
+        pvNum.textContent = digits
+          ? digits.replace(/.(?=.{4})/g,'•').replace(/(.{4})/g,'$1 ').trim()
+          : '•••• •••• •••• ••••';
+      }
+      if (expWrap && typeSel){
+        expWrap.style.display = (typeSel.value==='wallet') ? 'none' : '';
+      }
+    };
+    ['input','change'].forEach(evt=>{
+      typeSel && typeSel.addEventListener(evt, paintPreview);
+      provider && provider.addEventListener(evt, paintPreview);
+      acc && acc.addEventListener(evt, paintPreview);
+    });
+    paintPreview();
+  }
+
+  // ---- 自動加值開關：如仍存在於 DOM，視覺上標示已停用 ----
+  const sw = document.getElementById('autoSwitch');
+  if (sw && !sw.dataset.a11y){
+    sw.dataset.a11y = '1';
+    sw.classList.remove('on');
+    sw.setAttribute('aria-checked','false');
+    sw.title = '已停用';
+    sw.addEventListener('keydown', (e)=>{ if(e.key===' '||e.key==='Enter'){ e.preventDefault(); } });
+  }
+})();
+
+  // === Review modal 強化關閉 ===
+  const reviewModal = document.getElementById('reviewModal');
+
+  function closeReviewModal(){
+    if(!reviewModal) return;
+    reviewModal.classList.remove('open');
+    reviewModal.setAttribute('aria-hidden','true');
+  }
+
+  // 1) 直接委派：不管按鈕是否重新綁定都能關
+  document.addEventListener('click', (e)=>{
+    if (e.target.closest('#btnCancel')) {  // 取消按鈕
+      e.preventDefault();
+      closeReviewModal();
+    }
+  });
+
+  // 2) 點遮罩也關
+  reviewModal?.addEventListener('click', (e)=>{
+    if (e.target === reviewModal) closeReviewModal();
+  });
+
+  // 3) Esc 也能關（可選）
+  document.addEventListener('keydown', (e)=>{
+    if (e.key === 'Escape' && reviewModal?.classList.contains('open')) {
+      closeReviewModal();
+    }
+  });
+
+async function cancelCurrentTrip({ tripId, vehicleId }) {
+  try {
+    const res = await fetch('/api/cancel_trip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trip_id: tripId, vehicle_id: vehicleId })
+    });
+    const j = await res.json();
+    if (!res.ok || !j.success) throw new Error(j.error || 'cancel failed');
+
+    // UI：關閉面板 & 重置旗標
+    const cancelBtn = document.getElementById('cancelBtn');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    window.isRideRunning = false;
+    window.startingRide  = false;
+
+    // 重新抓行程清單（後端已排除 cancelled）
+    loadTrips();     // 你原本的刷新函式
+    loadLatest();    // 若首頁有顯示「最近行程」
+  } catch (e) {
+    alert('取消失敗：' + e.message);
+  }
+}
+// ---- 1) 同步和 renderLedgerRow 一致的分類 ----
+function _classifyTx(tx){
+  const pts = Number(
+    tx.points ?? tx.amount_points ?? tx.delta_points ?? tx.change_points ?? tx.amount ?? 0
+  ) || 0;
+  const raw = String(tx.force_kind || tx.kind || tx.type || tx.reason || '').toLowerCase();
+  const tripId = tx.ref_trip_id || tx.trip_id || tx?.meta?.ref_trip_id;
+  const isRefund =
+    raw.includes('refund') || raw.includes('chargeback') || raw.includes('reversal') ||
+    !!tx?.meta?.refund_request_id || (!!tripId && pts > 0);
+  const isSpend = !isRefund && (
+    pts < 0 ||
+    ['ride','fare','payment','spend','debit','adjust_out','charge'].some(k=>raw.includes(k)) ||
+    String(tx.direction||'').toLowerCase()==='out'
+  );
+  return { pts, tripId, isRefund, isSpend };
+}
+
+// ---- 2) 針對任何已存在的 DOM 做修正（舊樣式或新樣式都處理）----
+function _fixLedgerDOM(list){
+  const wrap = document.getElementById('wLedger');
+  if (!wrap) return;
+  const rows = Array.from(wrap.children);
+  rows.forEach((el, i) => {
+    const tx = list[i]; if (!tx) return;
+    const { pts, tripId, isRefund } = _classifyTx(tx);
+    if (!isRefund) return;
+
+    // 標題
+    const titleEl = el.querySelector('.title, .lg-title');
+    if (titleEl) titleEl.textContent = tripId ? '行程退款' : '退款入帳';
+
+    // 圖示（支援新舊兩種）
+    const ico = el.querySelector('.glyph, .ico');
+    if (ico){
+      ico.classList.remove('plus','ride','i-topup','i-spend');
+      ico.classList.add('refund','i-refund');
+      ico.textContent = '↩︎';
+    }
+
+    // 金額
+    const amt = el.querySelector('.amt, .pts');
+    if (amt){
+      amt.classList.remove('neg'); amt.classList.add('pos');
+      const n = Math.abs(Math.round(pts));
+      // 盡量不破壞原格式
+      if (amt.classList.contains('amt')) {
+        amt.textContent = `+${n} 點`;
+      } else {
+        // 舊樣式可能是「51P」
+        amt.textContent = `+${n}P`;
+      }
+    }
+  });
+}
+
+// ---- 3) 在載入/重繪後呼叫一次，並監看變更防止被舊程式再蓋掉 ----
+(function(){
+  const apply = () => { try { _fixLedgerDOM(window.walletLedger || []); } catch {} };
+
+  // 初次載入/重新整理 ledger 後跑一次（你在 loadWalletLedger() 之後也可以再手動呼叫 apply()）
+  setTimeout(apply, 0);
+
+  // 監看 #wLedger 內容變化；不論誰改動都矯正
+  const wrap = document.getElementById('wLedger');
+  if (wrap){
+    const obs = new MutationObserver(apply);
+    obs.observe(wrap, { childList:true });
+  }
+
+  // 如果你在 loadWalletLedger() 有 paintLedger(items); 這行，後面也加一行：
+  // _fixLedgerDOM(items);
+})();
+
+</script>
+</body>
+</html>

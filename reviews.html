@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>我的評論紀錄 · InMotion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f7f8fb; --ink:#0f172a; --muted:#64748b; --card:#ffffff;
+      --accent:#22c55e; --accent-2:#16a34a; --warn:#f59e0b; --danger:#ef4444;
+      --radius:16px; --shadow:0 12px 28px rgba(0,0,0,.10);
+      --bar:#fde68a; --bar-d:#f59e0b;
+      /* === 這裡控制評分長條的最大寬度 === */
+      --histw: 280px;
+    }
+    *{ box-sizing:border-box }
+    html,body{ height:100% }
+    body{ margin:0; background:var(--bg); font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial; color:#334155 }
+
+    /* Top hero */
+    .hero{
+      position:sticky; top:0; z-index:5;
+      padding:24px 20px 12px;
+      background:linear-gradient(100deg,#111827 0%, #0b1220 40%, #0e1a2b 100%);
+      color:#fff; box-shadow:var(--shadow);
+    }
+    .hero-row{
+      max-width:1000px; margin:0 auto; position:relative;
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+    }
+    .hero-left{ display:flex; align-items:center; gap:12px; }
+    .badge{ width:36px; height:36px; border-radius:10px; display:grid; place-items:center;
+      background:radial-gradient(80% 80% at 30% 20%, #34d399, #065f46); color:#07231c; font-weight:900; text-transform:lowercase }
+    .title{ font-size:20px; font-weight:900; letter-spacing:.3px }
+    .sub{ color:#cbd5e1; font-size:13px }
+    .hero-action{ position:absolute; right:0; top:0; transform:translateY(-6px); } /* 右上角 */
+
+    .btn{ display:inline-flex; align-items:center; gap:6px; padding:10px 14px; border:0; border-radius:999px;
+      background:var(--accent); color:#062a1a; font-weight:800; cursor:pointer; box-shadow:var(--shadow) }
+    .btn:hover{ background:var(--accent-2) }
+    .btn.sm{ padding:8px 10px; font-size:13px }
+    .btn.danger{ background:var(--danger); color:#fff }
+    .btn.danger:hover{ filter:brightness(.95) }
+    .ghost{ background:#eef2ff; color:#1f2937 } .ghost:hover{ background:#e0e7ff }
+
+    .wrap{ max-width:1000px; margin:16px auto 28px; padding:0 20px }
+
+    /* Summary + histogram */
+    .summary-grid{ display:grid; grid-template-columns: 1.1fr 1fr; gap:14px; align-items:stretch }
+    @media (max-width: 860px){
+      .summary-grid{ grid-template-columns:1fr }
+      .hero-action{ position:static; transform:none }
+      :root{ --histw: 200px; }            /* 小螢幕時再縮短 */
+    }
+
+    .summary{ display:flex; gap:10px; flex-wrap:wrap }
+    .chip{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:10px 12px;
+      box-shadow:0 2px 6px rgba(0,0,0,.04); display:flex; align-items:baseline; gap:8px; min-width:140px }
+    .chip b{ font-size:18px; color:#0f172a } .chip small{ color:var(--muted) }
+
+    .hist{ background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px; border:1px solid #e5e7eb }
+    .hist h4{ margin:0 0 8px; font-size:14px; color:#0f172a }
+    /* ★ 這裡把 1fr 改成固定寬度變數，長條就不會拉到整行 */
+    .hist-row{ display:grid; grid-template-columns:64px var(--histw) 48px; gap:10px; align-items:center; margin:6px 0 }
+    .bar{
+      height:10px; border-radius:999px;
+      background:linear-gradient(90deg,var(--bar),var(--bar-d));
+      width:0%; max-width:var(--histw); transition:width .25s ease;
+    }
+    .hist .count{ text-align:right; font-variant-numeric:tabular-nums; color:#0f172a; font-weight:700 }
+
+    /* Toolbar */
+    .toolbar{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:16px 0 }
+    .search,.select,.toggle{ background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:10px 12px; font-size:14px; box-shadow:0 2px 6px rgba(0,0,0,.04) }
+    .search-wrap{ position:relative } .clear{ position:absolute; right:8px; top:50%; transform:translateY(-50%); border:0; background:transparent; cursor:pointer; font-size:16px; color:#94a3b8 }
+    .stars-filter{ display:flex; gap:6px; align-items:center }
+    .starbtn{ border:1px solid #e5e7eb; background:#fff; border-radius:999px; padding:8px 10px; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.04); font-weight:700; color:#ca8a04 }
+    .starbtn.active{ background:#fef3c7; border-color:#facc15 }
+
+    /* Cards */
+    .review-card{ background:var(--card); border-radius:var(--radius); padding:16px; margin-bottom:14px; box-shadow:var(--shadow); border:1px solid #e5e7eb }
+    .header{ display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:8px }
+    .left{ display:flex; align-items:center; gap:10px }
+    .avatar{ width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-weight:900; color:#065f46; background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:1px solid #bbf7d0 }
+    .title-row{ display:flex; flex-direction:column }
+    .stars{ font-weight:900; color:#f59e0b; letter-spacing:1px }
+    .meta{ font-size:12px; color:#64748b }
+    .comment{ margin:8px 0; line-height:1.65 } mark{ background:#fef08a; padding:0 .15em; border-radius:4px }
+    .route{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:6px }
+    .pill{ display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:#f1f5f9; color:#0f172a; font-size:12px }
+    .link{ color:#0ea5e9; text-decoration:none } .link:hover{ text-decoration:underline }
+    .actions{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px }
+
+    .empty{ background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:28px; text-align:center; color:#64748b }
+    .skeleton{ height:110px; background:linear-gradient(90deg,#f2f4f7 25%,#e9edf2 37%,#f2f4f7 63%); background-size:400% 100%; border-radius:var(--radius); margin-bottom:14px; animation:shimmer 1.1s infinite }
+    @keyframes shimmer{ 0%{background-position:100% 0} 100%{background-position:0 0} }
+    @media (prefers-reduced-motion:reduce){ .skeleton{ animation:none } }
+    .loadmore-wrap{ text-align:center; margin-top:8px }
+
+    /* Edit modal */
+    .modal{ position:fixed; inset:0; background:rgba(2,6,23,.5); display:none; align-items:center; justify-content:center; z-index:60 }
+    .modal.open{ display:flex }
+    .dialog{ width:100%; max-width:520px; background:#fff; border-radius:16px; box-shadow:var(--shadow); padding:18px }
+    .dialog h3{ margin:0 0 6px; font-size:18px; font-weight:900; color:#0f172a }
+    .starpick{ display:flex; gap:8px; margin:8px 0 10px }
+    .starpick .starbtn{ font-size:22px; width:44px; height:44px; padding:0; border-radius:10px }
+    .starpick .starbtn.active{ background:#fef3c7; border-color:#facc15; color:#b45309 }
+    textarea{ width:100%; min-height:96px; resize:vertical; padding:10px 12px; border:1px solid #e5e7eb; border-radius:12px; font-size:14px }
+    .dlg-actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:10px }
+    .counter{ font-size:12px; color:#64748b }
+  </style>
+</head>
+<body>
+  <!-- Hero -->
+  <header class="hero">
+    <div class="hero-row">
+      <div class="hero-left">
+        <div class="badge">in</div>
+        <div>
+          <div class="title">我的評論紀錄</div>
+          <div class="sub">看看每趟旅程的回饋，持續讓體驗更好 💚</div>
+        </div>
+      </div>
+      <div class="hero-action">
+        <a class="btn ghost" href="/dashboard" aria-label="返回主頁">返回主頁 →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Summary + Histogram -->
+    <div class="summary-grid">
+      <div class="summary" id="summary">
+        <div class="chip"><b id="avg">—</b><small>平均評分</small></div>
+        <div class="chip"><b id="total">—</b><small>總評論</small></div>
+        <div class="chip"><b id="withTxt">—</b><small>含文字比例</small></div>
+        <div class="chip"><b id="latest">—</b><small>最近一筆</small></div>
+      </div>
+
+      <div class="hist" aria-label="評分分布">
+        <h4>評分分布</h4>
+        <div id="histRows" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar" role="region" aria-label="篩選工具">
+      <div class="search-wrap">
+        <input id="q" class="search" type="search" placeholder="搜尋評論內容或地點關鍵字…" aria-label="搜尋評論內容">
+        <button id="clear" class="clear" title="清除">✕</button>
+      </div>
+      <div class="stars-filter" aria-label="星等篩選">
+        <button class="starbtn" data-min="5">★★★★★</button>
+        <button class="starbtn" data-min="4">★★★★☆</button>
+        <button class="starbtn" data-min="3">★★★☆☆</button>
+        <button class="starbtn active" data-min="0">全部</button>
+      </div>
+      <select id="sort" class="select" aria-label="排序">
+        <option value="newest">最新優先</option>
+        <option value="oldest">最舊優先</option>
+        <option value="rating_desc">評分高到低</option>
+        <option value="rating_asc">評分低到高</option>
+      </select>
+      <label class="toggle" style="display:flex;align-items:center;gap:8px;">
+        <input id="onlyText" type="checkbox"> 只看有文字
+      </label>
+      <button class="btn ghost" id="resetFilters">重設條件</button>
+    </div>
+
+    <!-- List -->
+    <div id="reviewList" aria-live="polite">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+
+    <div class="loadmore-wrap"><button id="loadMore" class="btn" style="display:none;">載入更多</button></div>
+  </main>
+
+  <!-- 編輯評論 Modal -->
+  <div class="modal" id="editModal" aria-hidden="true" role="dialog" aria-label="編輯評論">
+    <div class="dialog">
+      <h3>編輯我的評論</h3>
+      <div class="starpick" id="editStarPick">
+        <button class="starbtn" data-v="1">★</button>
+        <button class="starbtn" data-v="2">★</button>
+        <button class="starbtn" data-v="3">★</button>
+        <button class="starbtn" data-v="4">★</button>
+        <button class="starbtn" data-v="5">★</button>
+      </div>
+      <textarea id="editText" maxlength="200" placeholder="更新我的想法（最多 200 字）"></textarea>
+      <div class="dlg-actions" style="justify-content:space-between; align-items:center;">
+        <span class="counter" id="editCounter">0 / 200</span>
+        <div>
+          <button class="btn ghost sm" id="btnEditCancel">取消</button>
+          <button class="btn sm" id="btnEditSave">儲存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (q)=>document.querySelector(q);
+    const listEl = $('#reviewList');
+    const qEl = $('#q'), sortEl = $('#sort'), onlyTextEl = $('#onlyText');
+    const starBtns = [...document.querySelectorAll('.starbtn')];
+    const loadMoreBtn = $('#loadMore');
+    const clearBtn = $('#clear');
+    const resetBtn = $('#resetFilters');
+    const histRows = $('#histRows');
+
+    // Edit modal refs
+    const editModal = $('#editModal');
+    const editPick  = $('#editStarPick');
+    const editText  = $('#editText');
+    const editCounter = $('#editCounter');
+    const btnEditCancel = $('#btnEditCancel');
+    const btnEditSave   = $('#btnEditSave');
+    let editingId = null, editingRating = 0;
+
+    let allReviews = [];
+    let page = 1, PAGE_SIZE = 8;
+    let minRating = 0;
+
+    // Helpers
+    const stars = (n)=> '★'.repeat(n) + '☆'.repeat(5-n);
+    const fmtn = (x, d=6)=> (x==null || x==='') ? '—' : Number(x).toFixed(d);
+    const mapLink = (lat,lng)=> `https://maps.google.com/?q=${lat},${lng}`;
+    const relTime = (ts)=>{
+      if (!ts) return '—';
+      const s = (Date.now() - new Date(ts).getTime())/1000;
+      if (s < 60) return '剛剛';
+      const m = s/60, h = m/60, d = h/24;
+      if (m < 60) return `${Math.floor(m)} 分鐘前`;
+      if (h < 24) return `${Math.floor(h)} 小時前`;
+      if (d < 30) return `${Math.floor(d)} 天前`;
+      const mo = d/30; if (mo < 12) return `${Math.floor(mo)} 個月前`;
+      return `${Math.floor(mo/12)} 年前`;
+    };
+    const haversine = (a,b,c,d)=>{
+      const toRad = x => x*Math.PI/180, R=6371, dLat=toRad(c-a), dLon=toRad(d-b);
+      const s1=Math.sin(dLat/2), s2=Math.sin(dLon/2);
+      const A=s1*s1 + Math.cos(toRad(a))*Math.cos(toRad(c))*s2*s2;
+      return 2*R*Math.asin(Math.sqrt(A));
+    };
+    const escapeHtml = (str)=> (str||'').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    const highlight = (text, q)=>{
+      if (!q) return escapeHtml(text||'');
+      const esc = escapeHtml(text||'');
+      try{
+        const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'ig');
+        return esc.replace(re, m=>`<mark>${m}</mark>`);
+      }catch{ return esc; }
+    };
+
+    // Summary + Histogram
+    function calcHistogram(rows){
+      const buckets = {5:0,4:0,3:0,2:0,1:0};
+      rows.forEach(r=>{
+        const n = Number(r.rating)||0;
+        if (n>=1 && n<=5) buckets[n]++;
+      });
+      return buckets;
+    }
+    function renderHistogram(rows){
+      const buckets = calcHistogram(rows);
+      const total = rows.length || 1;
+      histRows.innerHTML = '';
+      [5,4,3,2,1].forEach(k=>{
+        const count = buckets[k];
+        const pct = Math.round((count/total)*100);
+        const row = document.createElement('div');
+        row.className = 'hist-row';
+        row.innerHTML = `
+          <div aria-hidden="true" style="color:#0f172a;font-weight:800">${'★'.repeat(k)}</div>
+          <div class="bar" style="width:${pct}%;" aria-label="${k} 星：佔比 ${pct}%"></div>
+          <div class="count" title="${count} 筆">${count}</div>
+        `;
+        histRows.appendChild(row);
+      });
+    }
+    function renderSummary(rows){
+      const total = rows.length || 0;
+      const avg = total ? (rows.reduce((a,r)=>a+Number(r.rating||0),0)/total).toFixed(1) : '—';
+      const withText = total ? Math.round(rows.filter(r=> (r.comment||'').trim()).length/total*100) + '%' : '—';
+      const last = rows[0]?.created_at || rows.at(-1)?.created_at;
+      $('#avg').textContent = avg;
+      $('#total').textContent = total;
+      $('#withTxt').textContent = withText;
+      $('#latest').textContent = last ? relTime(last) : '—';
+      renderHistogram(rows);
+    }
+
+    // Filtered data
+    function getFiltered(){
+      const q = qEl.value.trim().toLowerCase();
+      const onlyText = onlyTextEl.checked;
+      let data = allReviews
+        .filter(r => Number(r.rating||0) >= minRating)
+        .filter(r => !onlyText || (r.comment||'').trim())
+        .filter(r => {
+          if (!q) return true;
+          const blob = `${r.comment||''} ${r.pickup_lat||''} ${r.dropoff_lat||''}`.toLowerCase();
+          return blob.includes(q);
+        });
+
+      switch (sortEl.value){
+        case 'oldest': data.sort((a,b)=> new Date(a.created_at)-new Date(b.created_at)); break;
+        case 'rating_desc': data.sort((a,b)=> Number(b.rating)-Number(a.rating)); break;
+        case 'rating_asc': data.sort((a,b)=> Number(a.rating)-Number(b.rating)); break;
+        default: data.sort((a,b)=> new Date(b.created_at)-new Date(a.created_at));
+      }
+      return data;
+    }
+
+    // Render list with pagination (+ actions)
+    function render(){
+      const data = getFiltered();
+      renderSummary(data);
+
+      const end = page * PAGE_SIZE;
+      const slice = data.slice(0, end);
+
+      listEl.innerHTML = '';
+      if (!slice.length){
+        listEl.innerHTML = `<div class="empty">目前找不到符合條件的評論。試試調整篩選或關鍵字唷。</div>`;
+        loadMoreBtn.style.display = 'none';
+        return;
+      }
+
+      const q = qEl.value.trim();
+      slice.forEach(r=>{
+        const lat1 = Number(r.pickup_lat), lng1 = Number(r.pickup_lng);
+        const lat2 = Number(r.dropoff_lat), lng2 = Number(r.dropoff_lng);
+        const km = (isFinite(lat1)&&isFinite(lng1)&&isFinite(lat2)&&isFinite(lng2))
+          ? haversine(lat1,lng1,lat2,lng2).toFixed(1) : null;
+
+        const card = document.createElement('div');
+        card.className = 'review-card';
+        card.innerHTML = `
+          <div class="header">
+            <div class="left">
+              <div class="avatar">in</div>
+              <div class="title-row">
+                <div class="stars" aria-label="評分">${stars(Number(r.rating)||0)} <span style="color:#0f172a;font-weight:800;">${r.rating}/5</span></div>
+                <div class="meta">${relTime(r.created_at)}</div>
+              </div>
+            </div>
+            <div class="meta" aria-hidden="true">${new Date(r.created_at).toLocaleString()}</div>
+          </div>
+
+          <div class="comment">${
+            r.comment ? highlight(r.comment, q) : '<span class="meta">（無評論內容）</span>'
+          }</div>
+
+          <div class="route">
+            <span class="pill">起點：${fmtn(lat1)}, ${fmtn(lng1)} <a class="link" target="_blank" rel="noopener" href="${mapLink(lat1,lng1)}">地圖</a></span>
+            <span class="pill">終點：${fmtn(lat2)}, ${fmtn(lng2)} <a class="link" target="_blank" rel="noopener" href="${mapLink(lat2,lng2)}">地圖</a></span>
+            ${km ? `<span class="pill">里程：約 ${km} 公里</span>` : ''}
+          </div>
+
+          <div class="actions">
+            <button class="btn ghost sm" data-act="edit" data-id="${r.review_id}">編輯</button>
+            <button class="btn danger sm" data-act="del" data-id="${r.review_id}">刪除</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      // 綁定卡片按鈕
+      listEl.querySelectorAll('button[data-act="edit"]').forEach(btn=>{
+        btn.onclick = ()=> openEdit(Number(btn.dataset.id));
+      });
+      listEl.querySelectorAll('button[data-act="del"]').forEach(btn=>{
+        btn.onclick = ()=> doDelete(Number(btn.dataset.id));
+      });
+
+      loadMoreBtn.style.display = data.length > end ? 'inline-flex' : 'none';
+    }
+
+    // === Edit / Delete ===
+    function openEdit(id){
+      const row = allReviews.find(x=>x.review_id===id);
+      if(!row) return;
+      editingId = id;
+      editingRating = Number(row.rating)||0;
+      editText.value = row.comment || '';
+      editCounter.textContent = `${editText.value.length} / 200`;
+      // 高亮
+      editPick.querySelectorAll('.starbtn').forEach(b=>{
+        b.classList.toggle('active', Number(b.dataset.v) <= editingRating);
+      });
+      editModal.classList.add('open'); editModal.setAttribute('aria-hidden','false');
+      editText.focus();
+    }
+
+    editPick.addEventListener('click', (e)=>{
+      const btn = e.target.closest('.starbtn'); if(!btn) return;
+      editingRating = Number(btn.dataset.v);
+      editPick.querySelectorAll('.starbtn').forEach(b=>{
+        b.classList.toggle('active', Number(b.dataset.v) <= editingRating);
+      });
+    });
+    editText.addEventListener('input', ()=> editCounter.textContent = `${editText.value.length} / 200`);
+    btnEditCancel.addEventListener('click', ()=>{ editModal.classList.remove('open'); editModal.setAttribute('aria-hidden','true'); });
+
+    btnEditSave.addEventListener('click', async ()=>{
+      if(!editingId || !editingRating){ alert('請選擇星等'); return; }
+      btnEditSave.disabled = true; btnEditSave.textContent = '儲存中…';
+      try{
+        const res = await fetch(`/api/review/${editingId}`, {
+          method:'PUT', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ rating: editingRating, comment: editText.value.trim() })
+        }).then(r=>r.json());
+        if(res && res.success){
+          // 更新本地資料
+          const idx = allReviews.findIndex(x=>x.review_id===editingId);
+          if(idx>-1){ allReviews[idx].rating = editingRating; allReviews[idx].comment = editText.value.trim(); }
+          editModal.classList.remove('open'); editModal.setAttribute('aria-hidden','true');
+          render();
+        }else{
+          alert('更新失敗，請稍後再試');
+        }
+      }catch{
+        alert('更新失敗，請檢查網路');
+      }finally{
+        btnEditSave.disabled = false; btnEditSave.textContent = '儲存';
+      }
+    });
+
+    editModal.addEventListener('click', e=>{ if(e.target===editModal) btnEditCancel.click(); });
+
+    async function doDelete(id){
+      if(!confirm('確定要刪除這則評論嗎？這個動作無法復原。')) return;
+      try{
+        const res = await fetch(`/api/review/${id}`, { method:'DELETE' }).then(r=>r.json());
+        if(res && res.success){
+          allReviews = allReviews.filter(x=>x.review_id!==id);
+          render();
+        }else{
+          alert('刪除失敗，請稍後再試');
+        }
+      }catch{
+        alert('刪除失敗，請檢查網路');
+      }
+    }
+
+    // Events
+    qEl.addEventListener('input', ()=>{ page = 1; render(); });
+    sortEl.addEventListener('change', ()=>{ page = 1; render(); });
+    onlyTextEl.addEventListener('change', ()=>{ page = 1; render(); });
+    starBtns.forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        starBtns.forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        minRating = Number(btn.dataset.min||0);
+        page = 1;
+        render();
+      });
+    });
+    loadMoreBtn.addEventListener('click', ()=>{ page += 1; render(); });
+    clearBtn.addEventListener('click', ()=>{ qEl.value=''; page=1; render(); });
+    resetBtn.addEventListener('click', ()=>{
+      qEl.value=''; onlyTextEl.checked=false; sortEl.value='newest';
+      minRating=0; starBtns.forEach(b=>b.classList.remove('active'));
+      starBtns.find(b=>b.dataset.min==='0').classList.add('active');
+      page=1; render();
+    });
+
+    // Load data
+    fetch('/api/reviews')
+      .then(res => res.json())
+      .then(({reviews}) => {
+        allReviews = Array.isArray(reviews) ? reviews : [];
+        render();
+      })
+      .catch(err => {
+        console.error(err);
+        listEl.innerHTML = `<div class="empty">無法載入評論資料。</div>`;
+        document.getElementById('summary').style.display = 'none';
+        histRows.parentElement.style.display = 'none';
+      });
+  </script>
+</body>
+</html>
